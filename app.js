@@ -108,15 +108,20 @@
   }
 
   // Folgas mínimas no mês: proporcional quando o mês junta duas fases.
+  function faseDoRodizio(iso) {
+    const vigente = faseDaData(iso);
+    const planejada = R.fases.find(f => f.horasSemana === estado.gerado?.horasSemana);
+    return planejada && planejada.horasSemana < vigente.horasSemana ? planejada : vigente;
+  }
   function minimoFolgasMes(ano, mes) {
     let soma = 0;
-    for (const iso of diasDoMes(ano, mes)) soma += faseDaData(iso).repousosSemana;
+    for (const iso of diasDoMes(ano, mes)) soma += faseDoRodizio(iso).repousosSemana;
     return Math.ceil(soma / 7);
   }
   function fasesDoMes(ano, mes) {
     const vistas = [];
     for (const iso of diasDoMes(ano, mes)) {
-      const f = faseDaData(iso);
+      const f = faseDoRodizio(iso);
       const u = vistas[vistas.length - 1];
       if (!u || u.fase !== f) vistas.push({ fase: f, de: iso, ate: iso });
       else u.ate = iso;
@@ -141,7 +146,7 @@
   });
 
   function assistPadrao() {
-    const [ano, mes] = mesVizinho(...hojeISO().split('-').slice(0, 2).map(Number), 1);
+    const [ano, mes] = opcoesMes()[0];
     return {
       passo: 1,
       negocio: null,
@@ -192,6 +197,9 @@
     if (salvo && typeof salvo === 'object') {
       estado = Object.assign(padrao(), salvo);
       estado.assist = Object.assign(assistPadrao(), salvo.assist || {});
+      if (!salvo.cicloMes0 && !opcoesMes().some(([ano, mes]) => ano === estado.assist.ano && mes === estado.assist.mes)) {
+        [estado.assist.ano, estado.assist.mes] = opcoesMes()[0];
+      }
       estado.rodAuto = estado.rodAuto || {};
       estado.rodReparado = estado.rodReparado || {};
     }
@@ -666,7 +674,7 @@
     const janela = janelaDomingo();
     const regras = fases.length > 1
       ? `Este mês junta duas fases (${fases.map((f) => `${f.fase.horasSemana}h de ${diaMesBR(f.de)} a ${diaMesBR(f.ate)}`).join(' e ')}), então o mínimo de folgas é proporcional:`
-      : `Pelas regras de ${fases[0].fase.horasSemana}h,`;
+      : `Na jornada de ${fases[0].fase.horasSemana}h,`;
     return `<p><strong>${maiuscula(mesNome(mes, ano))}</strong> tem ${nDias} dias. ${regras} cada pessoa precisa de pelo menos <strong>${minimo} folgas</strong> no mês e de uma folga no domingo a cada ${janela} semanas${estado.atividade === 'comercio' ? ' (comércio)' : ''}.</p>`;
   }
 
@@ -1113,7 +1121,7 @@
     r.grupos.forEach((g) => { estado.necTurno[g.turno.nome] = g.need.slice(); });
     estado.eqDias = a.dias.map((d, i) => ({ aberto: d.aberto, pessoas: String(d.aberto ? r.grupos.reduce((s, g) => s + (g.need[i] || 0), 0) : 0) }));
     estado.func = String(n);
-    estado.gerado = { turnos: r.turnos };
+    estado.gerado = { turnos: r.turnos, horasSemana: fase.horasSemana };
     repararMes(a.ano, a.mes);
     const falta = faltaDoMes(a.ano, a.mes);
     if (falta.porSemana > 0) {
@@ -1522,22 +1530,13 @@
     mostrarPasso(n, true);
   });
 
-  // Passo 1: a regra escolhida (42h ou 40h) define a data das regras e o mês do rodízio.
+  // A jornada define os limites da simulação; o mês é escolhido no rodízio.
   function desenharRegra() {
     const h = faseAtual().horasSemana;
     $$('[data-regra]').forEach((r) => { r.checked = (r.value === '2026-12-16' && h === 42) || (r.value === '2027-12-16' && h === 40); });
   }
   $$('[data-regra]').forEach((r) => r.addEventListener('change', () => {
     if (!r.checked) return;
-    const a = estado.assist;
-    if (r.value === '2027-12-16') { a.ano = 2028; a.mes = 1; }
-    else {
-      const [ah, mh] = hojeISO().split('-').map(Number);
-      let [ano, mes] = mesVizinho(ah, mh, 1);
-      if (ano < 2026 || (ano === 2026 && mes < 12) || ano > 2027 || (ano === 2027 && mes === 12)) { ano = 2026; mes = 12; }
-      a.ano = ano; a.mes = mes;
-    }
-    preencherSelectsMes();
     mudarData(r.value);
   }));
 
@@ -1559,14 +1558,9 @@
     mostrarPasso(1, true);
   });
 
-  /* Meses do seletor do passo 5: os próximos 13, a partir de dezembro/2026, do mês atual se for depois,
-     ou do mês em que começa a regra escolhida (40h: dezembro/2027). Nunca antes de dezembro/2026. */
   function opcoesMes() {
-    const [ah, mh] = hojeISO().split('-').map(Number);
-    const ini = faseAtual().inicio;
-    const cand = [[2026, 12], [ah, mh]];
-    if (ini) cand.push(ini.split('-').slice(0, 2).map(Number));
-    let [y, m] = cand.reduce((x, c) => (c[0] * 12 + c[1] > x[0] * 12 + x[1] ? c : x));
+    const [ano, mes] = hojeISO().split('-').map(Number);
+    let [y, m] = ano * 12 + mes < 2026 * 12 + 12 ? [2026, 12] : [ano, mes];
     const lista = [];
     for (let i = 0; i < 13; i++) { lista.push([y, m]); [y, m] = mesVizinho(y, m, 1); }
     return lista;
@@ -1591,7 +1585,7 @@
     const a = estado.assist;
     const fase = faseAtual();
     const lista = opcoesMes();
-    if (!lista.some(([y, m]) => y === a.ano && m === a.mes)) { [a.ano, a.mes] = lista[0]; }
+    if (!lista.some(([y, m]) => y === a.ano && m === a.mes)) lista.push([a.ano, a.mes]);
     const ano = a.ano, mes = a.mes;
     // Só gera se ainda não existe escala. Trocar o mês apenas continua o mesmo ciclo.
     if (!estado.gerado) gerarEscala();
@@ -1670,7 +1664,7 @@
         <h3>Escala da semana</h3>${semana}
         <div class="campo campo--mes so-tela">
           <label for="a-mesano">Mês do rodízio</label>
-          <select id="a-mesano">${opcoesMes().map(([y, m]) => `<option value="${y}-${pad(m)}"${y === ano && m === mes ? ' selected' : ''}>${mesNome(m, y)}</option>`).join('')}</select>
+          <select id="a-mesano">${lista.map(([y, m]) => `<option value="${y}-${pad(m)}"${y === ano && m === mes ? ' selected' : ''}>${mesNome(m, y)}</option>`).join('')}</select>
         </div>
         <h3 id="a-rodizio-titulo" tabindex="-1">Rodízio de ${mesNome(mes, ano)}</h3>
         <div class="so-tela">${textoTransicao(ano, mes)}</div>
