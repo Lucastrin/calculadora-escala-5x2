@@ -151,19 +151,14 @@
         </fieldset>
         <p class="campo__rotulo">Dias abertos e horário de cada dia</p>
         <div class="dias-equipe dias-equipe--horario" id="a-dias"></div>
-        <details class="nomes"><summary>Feriados da cidade da loja</summary>
-          <div class="campos campos--3">
-            <div class="campo"><label for="local-cidade">Cidade</label><input id="local-cidade" maxlength="80" placeholder="Ex.: Aracaju"></div>
-            <div class="campo"><label for="local-uf">Estado</label><select id="local-uf"><option value="">UF</option><option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option></select></div>
-          </div>
-          <button type="button" class="btn btn--sec" id="local-consultar">Consultar feriados</button>
+        <details class="nomes"><summary>Cadastrar feriado local</summary>
           <p class="legenda" id="local-status" role="status"></p>
           <p>As datas aparecem no rodízio e no mural. Confira se a loja abre em cada feriado e ajuste a escala quando necessário.</p>
           <div class="campos campos--3">
             <div class="campo"><label for="local-data">Data local</label><input type="date" id="local-data"></div>
             <div class="campo"><label for="local-nome">Nome do feriado</label><input id="local-nome" maxlength="80"></div>
           </div>
-          <button type="button" class="link" id="local-adicionar">Adicionar data manualmente</button>
+          <button type="button" class="link" id="local-adicionar">Adicionar feriado</button>
           <ul id="local-lista"></ul>
         </details>
       </div>

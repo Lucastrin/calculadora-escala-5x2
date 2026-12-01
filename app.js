@@ -681,91 +681,37 @@
 
   const textoFalta = (f) => `${f.porSemana === 1 ? 'Falta' : 'Faltam'} <strong>${pessoasDia(f.porSemana)}</strong> por semana em ${lista(f.dias.map((d) => DIAS_NOME[d]))}.`;
 
-  const pedidosLocais = new Map();
-  function cadastroLocal() {
-    const local = estado.localidade;
-    return local && estado.calendarios?.[local.codigo];
+  function feriadosManuais() {
+    // Aproveita os feriados que a loja já cadastrou na versão com seleção de cidade.
+    return estado.feriadosManuais ??= { ...estado.calendarios?.[estado.localidade?.codigo]?.manual };
   }
   function nomesLocais(iso) {
-    const cadastro = cadastroLocal();
-    if (!cadastro) return [];
-    return [...(cadastro.anos[iso.slice(0, 4)]?.datas || []).filter(d => d.data === iso).map(d => d.nome),
-      ...(cadastro.manual[iso] ? [cadastro.manual[iso]] : [])];
-  }
-  function mensagemLocal(ano) {
-    const local = estado.localidade;
-    if (!local) return '';
-    const chave = local.codigo + '/' + ano;
-    const salvo = cadastroLocal()?.anos[ano];
-    const status = pedidosLocais.get(chave);
-    const detalhe = status === 'pendente' ? 'Consultando calendário…'
-      : status === 'erro' ? (salvo ? 'Consulta indisponível. Usando a última consulta salva.' : 'Consulta indisponível. Você pode cadastrar datas manualmente.')
-      : salvo?.datas.length ? 'Calendário local consultado.'
-      : salvo ? 'O fornecedor não retornou datas locais para esse ano. Confira o calendário da prefeitura.' : '';
-    return local.nome + ' · ' + ano + '. ' + detalhe;
+    const nome = feriadosManuais()[iso];
+    return nome ? [nome] : [];
   }
   function atualizarCalendario() {
-    $('#local-status').textContent = mensagemLocal(estado.assist.ano);
-    const itens = Object.entries(cadastroLocal()?.manual || {}).sort();
+    $('#local-status').textContent = '';
+    const itens = Object.entries(feriadosManuais()).sort();
     $('#local-lista').innerHTML = itens.map(([dia,nome]) => `<li>${dataBR(dia)} · ${esc(nome)} <button type="button" class="link" data-remover-local="${esc(dia)}">Remover</button></li>`).join('');
     desenharRodizio();
     if (estado.assist.passo === 5 && estado.aba === 'inicio') desenharPronta();
   }
-  async function consultarLocal(ano, tentar = false) {
-    const local = estado.localidade;
-    if (!local) return;
-    const chave = local.codigo + '/' + ano;
-    const salvo = cadastroLocal()?.anos[ano];
-    const status = pedidosLocais.get(chave);
-    if (status === 'pendente' || (!tentar && (status === 'erro' || (salvo && Date.now() - salvo.em < 86400000)))) return;
-    pedidosLocais.set(chave, 'pendente');
-    $('#local-status').textContent = mensagemLocal(ano);
-    try {
-      const r = await fetch('/api/feriados?' + new URLSearchParams({cidade:local.codigo, ano}), {signal: AbortSignal.timeout(10000)});
-      if (!r.ok) throw new Error();
-      const {datas} = await r.json();
-      if (!Array.isArray(datas)) throw new Error();
-      const cadastro = estado.calendarios?.[local.codigo];
-      if (cadastro) cadastro.anos[ano] = { em: Date.now(), datas };
-      pedidosLocais.delete(chave);
-      salvar();
-    } catch {
-      pedidosLocais.set(chave, 'erro');
-    }
-    if (estado.localidade?.codigo === local.codigo) atualizarCalendario();
-  }
-  $('#local-consultar').addEventListener('click', () => {
-    const cidade = $('#local-cidade').value.trim();
-    const uf = $('#local-uf').value;
-    const slug = cidade.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    if (!slug || !uf) { $('#local-status').textContent = 'Informe a cidade e o estado da loja.'; return; }
-    const codigo = uf + '-' + slug;
-    estado.localidade = {codigo, cidade, uf, nome: cidade + ' – ' + uf};
-    estado.calendarios ||= {};
-    estado.calendarios[codigo] ||= {manual:{}, anos:{}};
-    salvar();
-    consultarLocal(estado.assist.ano, true);
-    atualizarCalendario();
-  });
   $('#local-adicionar').addEventListener('click', () => {
     const dia = $('#local-data').value, nome = $('#local-nome').value.trim();
-    const cadastro = cadastroLocal();
-    if (!cadastro || !dia || !nome) { $('#local-status').textContent = 'Selecione a cidade e informe a data e o nome do feriado.'; return; }
-    cadastro.manual[dia] = nome;
+    if (!dia || !nome) { $('#local-status').textContent = 'Informe a data e o nome do feriado.'; return; }
+    feriadosManuais()[dia] = nome;
     $('#local-nome').value = ''; $('#local-data').value = '';
     salvar(); atualizarCalendario();
   });
   $('#local-lista').addEventListener('click', ev => {
     const dia = ev.target.closest('[data-remover-local]')?.dataset.removerLocal;
-    if (dia && cadastroLocal()) { delete cadastroLocal().manual[dia]; salvar(); atualizarCalendario(); }
+    if (dia) { delete feriadosManuais()[dia]; salvar(); atualizarCalendario(); }
   });
 
   function textoFeriados(ano, mes) {
-    consultarLocal(ano);
-    const local = estado.localidade ? `<p class="legenda">${esc(mensagemLocal(ano))}</p>` : '';
     const fer = diasDoMes(ano, mes).map((iso) => ({ iso, nome: feriadoEm(iso) })).filter((f) => f.nome);
-    if (!fer.length) return local;
-    return `${local}<ul class="avisos">${aviso(`Feriado${fer.length > 1 ? 's' : ''} no mês: ${lista(fer.map((f) => `${diaMesBR(f.iso)} (${esc(f.nome)})`))}. ${R.feriados.aviso}`, 'info')}</ul>`;
+    if (!fer.length) return '';
+    return `<ul class="avisos">${aviso(`Feriado${fer.length > 1 ? 's' : ''} no mês: ${lista(fer.map((f) => `${diaMesBR(f.iso)} (${esc(f.nome)})`))}. ${R.feriados.aviso}`, 'info')}</ul>`;
   }
 
   function desenharRodizio() {
@@ -2040,8 +1986,6 @@
   });
 
   function iniciar() {
-    $('#local-cidade').value = estado.localidade?.cidade || '';
-    $('#local-uf').value = estado.localidade?.uf || '';
     if (!location.hash.startsWith('#ver=')) atualizarCalendario();
     preencherSelectsMes();
     preencherCampos();
