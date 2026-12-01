@@ -124,11 +124,11 @@
     return vistas;
   }
 
-  function feriadoEm(iso) {
+  function feriadoEm(iso, locais = nomesLocais(iso)) {
     const m = R.feriados.moveis.find((f) => f.data === iso);
-    if (m) return m.nome;
+
     const f = R.feriados.fixos.find((x) => x.dia === iso.slice(5));
-    return f ? f.nome : null;
+    return [...new Set([m?.nome, f?.nome, ...locais].filter(Boolean))].join(' / ') || null;
   }
 
   /* ---------- estado ---------- */
@@ -681,10 +681,91 @@
 
   const textoFalta = (f) => `${f.porSemana === 1 ? 'Falta' : 'Faltam'} <strong>${pessoasDia(f.porSemana)}</strong> por semana em ${lista(f.dias.map((d) => DIAS_NOME[d]))}.`;
 
+  const pedidosLocais = new Map();
+  function cadastroLocal() {
+    const local = estado.localidade;
+    return local && estado.calendarios?.[local.codigo];
+  }
+  function nomesLocais(iso) {
+    const cadastro = cadastroLocal();
+    if (!cadastro) return [];
+    return [...(cadastro.anos[iso.slice(0, 4)]?.datas || []).filter(d => d.data === iso).map(d => d.nome),
+      ...(cadastro.manual[iso] ? [cadastro.manual[iso]] : [])];
+  }
+  function mensagemLocal(ano) {
+    const local = estado.localidade;
+    if (!local) return '';
+    const chave = local.codigo + '/' + ano;
+    const salvo = cadastroLocal()?.anos[ano];
+    const status = pedidosLocais.get(chave);
+    const detalhe = status === 'pendente' ? 'Consultando calendário…'
+      : status === 'erro' ? (salvo ? 'Consulta indisponível. Usando a última consulta salva.' : 'Consulta indisponível. Você pode cadastrar datas manualmente.')
+      : salvo?.datas.length ? 'Calendário local consultado.'
+      : salvo ? 'O fornecedor não retornou datas locais para esse ano. Confira o calendário da prefeitura.' : '';
+    return local.nome + ' · ' + ano + '. ' + detalhe;
+  }
+  function atualizarCalendario() {
+    $('#local-status').textContent = mensagemLocal(estado.assist.ano);
+    const itens = Object.entries(cadastroLocal()?.manual || {}).sort();
+    $('#local-lista').innerHTML = itens.map(([dia,nome]) => `<li>${dataBR(dia)} · ${esc(nome)} <button type="button" class="link" data-remover-local="${esc(dia)}">Remover</button></li>`).join('');
+    desenharRodizio();
+    if (estado.assist.passo === 5 && estado.aba === 'inicio') desenharPronta();
+  }
+  async function consultarLocal(ano, tentar = false) {
+    const local = estado.localidade;
+    if (!local) return;
+    const chave = local.codigo + '/' + ano;
+    const salvo = cadastroLocal()?.anos[ano];
+    const status = pedidosLocais.get(chave);
+    if (status === 'pendente' || (!tentar && (status === 'erro' || (salvo && Date.now() - salvo.em < 86400000)))) return;
+    pedidosLocais.set(chave, 'pendente');
+    $('#local-status').textContent = mensagemLocal(ano);
+    try {
+      const r = await fetch('/api/feriados?' + new URLSearchParams({cidade:local.codigo, ano}), {signal: AbortSignal.timeout(10000)});
+      if (!r.ok) throw new Error();
+      const {datas} = await r.json();
+      if (!Array.isArray(datas)) throw new Error();
+      const cadastro = estado.calendarios?.[local.codigo];
+      if (cadastro) cadastro.anos[ano] = { em: Date.now(), datas };
+      pedidosLocais.delete(chave);
+      salvar();
+    } catch {
+      pedidosLocais.set(chave, 'erro');
+    }
+    if (estado.localidade?.codigo === local.codigo) atualizarCalendario();
+  }
+  $('#local-consultar').addEventListener('click', () => {
+    const cidade = $('#local-cidade').value.trim();
+    const uf = $('#local-uf').value;
+    const slug = cidade.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    if (!slug || !uf) { $('#local-status').textContent = 'Informe a cidade e o estado da loja.'; return; }
+    const codigo = uf + '-' + slug;
+    estado.localidade = {codigo, cidade, uf, nome: cidade + ' – ' + uf};
+    estado.calendarios ||= {};
+    estado.calendarios[codigo] ||= {manual:{}, anos:{}};
+    salvar();
+    consultarLocal(estado.assist.ano, true);
+    atualizarCalendario();
+  });
+  $('#local-adicionar').addEventListener('click', () => {
+    const dia = $('#local-data').value, nome = $('#local-nome').value.trim();
+    const cadastro = cadastroLocal();
+    if (!cadastro || !dia || !nome) { $('#local-status').textContent = 'Selecione a cidade e informe a data e o nome do feriado.'; return; }
+    cadastro.manual[dia] = nome;
+    $('#local-nome').value = ''; $('#local-data').value = '';
+    salvar(); atualizarCalendario();
+  });
+  $('#local-lista').addEventListener('click', ev => {
+    const dia = ev.target.closest('[data-remover-local]')?.dataset.removerLocal;
+    if (dia && cadastroLocal()) { delete cadastroLocal().manual[dia]; salvar(); atualizarCalendario(); }
+  });
+
   function textoFeriados(ano, mes) {
+    consultarLocal(ano);
+    const local = estado.localidade ? `<p class="legenda">${esc(mensagemLocal(ano))}</p>` : '';
     const fer = diasDoMes(ano, mes).map((iso) => ({ iso, nome: feriadoEm(iso) })).filter((f) => f.nome);
-    if (!fer.length) return '';
-    return `<ul class="avisos">${aviso(`Feriado${fer.length > 1 ? 's' : ''} no mês: ${lista(fer.map((f) => `${diaMesBR(f.iso)} (${f.nome})`))}. ${R.feriados.aviso}`, 'info')}</ul>`;
+    if (!fer.length) return local;
+    return `${local}<ul class="avisos">${aviso(`Feriado${fer.length > 1 ? 's' : ''} no mês: ${lista(fer.map((f) => `${diaMesBR(f.iso)} (${esc(f.nome)})`))}. ${R.feriados.aviso}`, 'info')}</ul>`;
   }
 
   function desenharRodizio() {
@@ -710,7 +791,7 @@
         const fer = feriadoEm(d.iso);
         const editado = lerMapa(estado.rodEdicoes, p, d.iso) != null;
         const txt = d.trab ? (!base.folga && paraMin(base.ent) != null ? base.ent.replace(':', 'h').replace('h00', 'h') : 'Trab.') : 'Folga';
-        celulas.push(`<li><button type="button" class="cal__dia${d.trab ? '' : ' cal__dia--folga'}${d.ds === 6 ? ' cal__dia--dom' : ''}${fer ? ' cal__dia--feriado' : ''}${editado ? ' cal__dia--editado' : ''}" data-pid="${p.id}" data-iso="${d.iso}" aria-label="${d.dia} de ${MESES[mes - 1]}, ${DIAS_NOME[d.ds]}${fer ? `, feriado (${fer})` : ''}: ${d.trab ? 'trabalho' : 'folga'}. Tocar para trocar."><span class="cal__num">${d.dia}${fer ? '<span class="cal__fer" aria-hidden="true">★</span>' : ''}</span><span class="cal__txt">${txt}</span></button></li>`);
+        celulas.push(`<li><button type="button" class="cal__dia${d.trab ? '' : ' cal__dia--folga'}${d.ds === 6 ? ' cal__dia--dom' : ''}${fer ? ' cal__dia--feriado' : ''}${editado ? ' cal__dia--editado' : ''}" data-pid="${p.id}" data-iso="${d.iso}" aria-label="${d.dia} de ${MESES[mes - 1]}, ${DIAS_NOME[d.ds]}${fer ? `, feriado (${esc(fer)})` : ''}: ${d.trab ? 'trabalho' : 'folga'}. Tocar para trocar."><span class="cal__num">${d.dia}${fer ? '<span class="cal__fer" aria-hidden="true">★</span>' : ''}</span><span class="cal__txt">${txt}</span></button></li>`);
       });
       return `<article class="pessoa pessoa--mes">
         <div class="pessoa__cab">
@@ -946,9 +1027,9 @@
     const totalM = needM.reduce((s, x) => s + x, 0);
     const totalT = needT.reduce((s, x) => s + x, 0);
     let melhor = null;
-    const ks = n >= 2 ? Array.from({ length: n - 1 }, (_, i) => i + 1) : [n];
+    const ks = Array.from({ length: n + 1 }, (_, k) => k);
     for (const k of ks) {
-      const a = gerarCiclo(k, needM, aberto, P);
+      const a = k > 0 ? gerarCiclo(k, needM, aberto, P) : { ciclos: [], falta: Array.from({ length: P }, () => needM.slice()) };
       const b = n - k > 0 ? gerarCiclo(n - k, needT, aberto, P) : { ciclos: [], falta: Array.from({ length: P }, () => needT.slice()) };
       const falta = somaFalta(a.falta) + somaFalta(b.falta);
       const desvio = Math.abs(k - (n * totalM) / Math.max(1, totalM + totalT));
@@ -1108,8 +1189,11 @@
   function faltaDoMes(ano, mes) {
     const isos = diasDoMes(ano, mes);
     const nomes = [...new Set(estado.pessoas.map((p) => p.turno).filter(Boolean))];
-    const grupos = nomes.length ? nomes : [null];
-    const divisao = (g) => (estado.pessoas.find((p) => p.turno === g) || {}).divisao;
+    const planejados = estado.gerado?.turnos || [];
+    const exigidos = estado.necTurno ? Object.keys(estado.necTurno) : planejados.map(t => t.nome);
+    const turnos = [...new Set([...nomes, ...exigidos.filter(nome => nome !== 'Integral' || nomes.includes(nome))])];
+    const grupos = turnos.length ? turnos : [null];
+    const divisao = (g) => planejados.find(t => t.nome === g)?.divisao || estado.pessoas.find(p => p.turno === g)?.divisao;
     const nec = estado.necTurno || {};
     const precisa = (ds, g) => (g && nec[g] ? nec[g][ds] || 0 : !g && nec.Integral && estado.pessoas.every((p) => !p.turno) ? nec.Integral[ds] || 0
       : necessidadeDoTurno(necessidadeDia(ds), g ? { nome: g, divisao: divisao(g) } : null));
@@ -1585,7 +1669,7 @@
     });
     if (t0.some((t) => t.nome === 'Almoço')) notas.push(aviso(`Sem acordo para intervalo maior que ${horas(R.intervaloMaximoSemAcordoMin)}, a escala usa dois turnos cheios que se sobrepõem: Almoço, que abre, e Jantar, que fecha. Cada pessoa fica sempre no seu turno.`, 'info'));
     const status = !problemas.length && !avisoFalta
-      ? aviso('<strong>Escala conferida: nenhum problema.</strong>', 'ok')
+      ? aviso('<strong>Cobertura por turno conferida. Nenhum alerta nas verificações de jornada e rodízio.</strong>', 'ok')
       : `${avisoFalta}${problemas.map((t) => aviso(t)).join('')}`;
 
     // escala da semana (uma linha por horário; dois blocos quando o turno para no meio do dia)
@@ -1610,7 +1694,7 @@
     // rodízio do mês (mural)
     const isos = diasDoMes(ano, mes);
     const fers = isos.map((iso) => feriadoEm(iso));
-    const listaFer = isos.map((iso, i) => (fers[i] ? `${diaMesBR(iso)} ${fers[i]}` : null)).filter(Boolean);
+    const listaFer = isos.map((iso, i) => (fers[i] ? `${diaMesBR(iso)} ${esc(fers[i])}` : null)).filter(Boolean);
     const mural = `
       ${arraste}
       <div class="rolagem"><table class="mural">
@@ -1662,7 +1746,9 @@
       isos.forEach((iso, i) => { if (!trabalhaEm(p, iso)) m += 2 ** i; });
       return [encodeURIComponent(p.nome || 'Pessoa'), p.turno ? encodeURIComponent(p.turno) : '', m.toString(36)].join(':');
     });
-    return `${ano}-${pad(mes)},${pessoas.join(',')}`;
+    const locais = Object.fromEntries(isos.map(iso => [iso, nomesLocais(iso)]).filter(([, nomes]) => nomes.length));
+    const extra = Object.keys(locais).length ? '|' + encodeURIComponent(JSON.stringify(locais)) : '';
+    return `${ano}-${pad(mes)},${pessoas.join(',')}${extra}`;
   }
   const linkRodizio = (ano, mes) => `${location.origin}${location.pathname}#ver=${codigoRodizio(ano, mes)}`;
 
@@ -1704,7 +1790,9 @@
     const sec = $('#ver');
     let html;
     try {
-      const [ym, ...ps] = codigo.split(',');
+      const [escala, extra] = codigo.split('|');
+      const locais = extra ? JSON.parse(decodeURIComponent(extra)) : {};
+      const [ym, ...ps] = escala.split(',');
       const [ano, mes] = ym.split('-').map(Number);
       if (!ano || !mes || mes > 12) throw new Error('mês');
       const isos = diasDoMes(ano, mes);
@@ -1712,8 +1800,8 @@
         const [n, t, m] = s.split(':');
         return { nome: decodeURIComponent(n), turno: t ? decodeURIComponent(t) : '', mask: parseInt(m || '0', 36) };
       });
-      const fers = isos.map((iso) => feriadoEm(iso));
-      const listaFer = isos.map((iso, i) => (fers[i] ? `${diaMesBR(iso)} ${fers[i]}` : null)).filter(Boolean);
+      const fers = isos.map(iso => feriadoEm(iso, Array.isArray(locais?.[iso]) ? locais[iso].filter(n => typeof n === 'string') : []));
+      const listaFer = isos.map((iso, i) => (fers[i] ? `${diaMesBR(iso)} ${esc(fers[i])}` : null)).filter(Boolean);
       html = `
         <h2 id="ver-titulo">Rodízio de ${mesNome(mes, ano)}</h2>
         <p class="painel__intro">Escala recebida por link. F = folga.</p>
@@ -1952,6 +2040,9 @@
   });
 
   function iniciar() {
+    $('#local-cidade').value = estado.localidade?.cidade || '';
+    $('#local-uf').value = estado.localidade?.uf || '';
+    if (!location.hash.startsWith('#ver=')) atualizarCalendario();
     preencherSelectsMes();
     preencherCampos();
     mostrarFase();

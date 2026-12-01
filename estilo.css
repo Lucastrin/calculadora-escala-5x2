@@ -641,3 +641,14 @@ a.btn--pri { color: var(--creme); }
   .rodape { background: none; padding: 10px 0 0; border-top: 1px solid #000; margin-top: 14px; font-size: 9pt; }
   .rodape__dados { display: none; }
 }
+
+@media print {
+  .mural, .grade-semana, .cal__dia, .dia--folga {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .mural thead th, .grade-semana thead th { background: #dae7f3 !important; }
+  .mural td.folga, .grade-semana td.folga, .cal__dia--folga, .dia--folga { background: #d6efbf !important; }
+  .mural thead th.dom, .grade-semana thead th.dom, .cal__dia--dom .cal__num { background: #ffe49a !important; }
+  .mural thead th.fer, .cal__dia--feriado .cal__num { background: #ffcfac !important; }
+}
