@@ -710,3 +710,8 @@ a.btn--pri { color: var(--creme); }
   .nec-linha .nec-dia strong { display: block; font-size: 16px; }
   .nec-cab span { font-size: 12px; }
 }
+.conta-passos { list-style: none; counter-reset: c; display: grid; gap: var(--s-2); padding: 0; margin: 0 0 var(--s-3); }
+.conta-passos li { counter-increment: c; position: relative; padding: var(--s-3) var(--s-3) var(--s-3) 48px; background: var(--papel); border: 2px solid var(--marinho); border-radius: var(--r-sm); }
+.conta-passos li::before { content: counter(c); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--limao); display: grid; place-items: center; font-weight: 800; }
+.conta-passos strong { font-size: 18px; }
+.conta-passos small { display: block; color: var(--marinho-2); font-size: 14px; margin-top: 2px; }

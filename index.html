@@ -100,6 +100,14 @@
         <label class="opcao-regra"><input type="radio" name="a-regra" value="2026-12-16" data-regra><span><strong>42 horas por semana</strong></span></label>
         <label class="opcao-regra"><input type="radio" name="a-regra" value="2027-12-16" data-regra><span><strong>40 horas por semana</strong></span></label>
       </fieldset>
+      <div class="pergunta-sn" id="a-q-limite">
+        <p>Quantas horas por dia, no máximo?</p>
+        <div class="seg seg--col" role="radiogroup" aria-label="Limite de horas por dia">
+          <label><input type="radio" name="a-limite" value="8" data-k="limite824"><span>Até 8h por dia (o mais seguro)</span></label>
+          <label><input type="radio" name="a-limite" value="824" data-k="limite824"><span>Até 8h24 por dia</span></label>
+        </div>
+        <p class="dica">8h24 só vale se a sua categoria <strong>não</strong> tiver acordo ou convenção coletiva fechado até 15/12/2026 (decisão provisória do STF). Na dúvida, pergunte ao contador ou ao sindicato e use 8h.</p>
+      </div>
       <ul class="cartoes cartoes--curtos" aria-label="O que muda">
         <li class="cartao"><span class="cartao__data">16/12/2026</span><p>Até <strong>42h</strong> e <strong>2 folgas</strong> por semana.</p></li>
         <li class="cartao"><span class="cartao__data">16/12/2027</span><p>Até <strong>40h</strong> por semana.</p></li>
@@ -138,6 +146,22 @@
             <div class="dias-hor" id="a-dias"></div>
             <button type="button" class="link" id="a-mesmo-horario">Voltar todos para o mesmo horário</button>
           </details>
+          <div class="pergunta-sn">
+            <p>Fecha no meio do dia e abre de novo?</p>
+            <div class="seg" role="radiogroup" aria-label="Fecha no meio do dia e abre de novo?">
+              <label><input type="radio" name="a-pausa" value="false" data-a="pausa"><span>Não, fica aberto direto</span></label>
+              <label><input type="radio" name="a-pausa" value="true" data-a="pausa"><span>Sim, fecha e reabre</span></label>
+            </div>
+            <div class="horario-par" id="a-pausa-campos">
+              <label class="campo">Fecha às<input id="a-pausa-ini" type="time" data-a="pausaIni"></label>
+              <label class="campo">Reabre às<input id="a-pausa-fim" type="time" data-a="pausaFim"></label>
+            </div>
+            <p class="dica" id="a-pausa-dica">Ex.: abre 8h, fecha 12h para o almoço, reabre 14h e fecha 18h.</p>
+            <div class="pergunta" id="a-acordo" hidden>
+              <p id="a-acordo-txt"></p>
+              <label class="chk chk--linha"><input type="checkbox" data-a="acordoIntervalo"> Tenho acordo escrito ou convenção que permite intervalo maior que 2h</label>
+            </div>
+          </div>
         </section>
 
         <section class="bloco">
@@ -153,24 +177,15 @@
           <div class="pergunta-sn">
             <p>Como dividir o dia?</p>
             <div class="seg seg--col" role="radiogroup" aria-label="Como dividir o dia">
-              <label><input type="radio" name="a-turnos3" value="false" data-a="intermediario"><span>A calculadora decide</span></label>
-              <label><input type="radio" name="a-turnos3" value="true" data-a="intermediario"><span>Manhã, intermediário e tarde</span></label>
+              <label><input type="radio" name="a-turnos3" value="false" data-a="intermediario"><span>A calculadora decide (1 ou 2 turnos)</span></label>
+              <label><input type="radio" name="a-turnos3" value="true" data-a="intermediario"><span>Com turno intermediário (manhã, intermediário e tarde)</span></label>
             </div>
           </div>
         </section>
 
         <details class="detalhe">
-          <summary>Mais opções <span class="detalhe__ex">fecha no almoço, atividade, feriado da cidade</span></summary>
+          <summary>Mais opções <span class="detalhe__ex">atividade, feriado da cidade</span></summary>
           <div class="detalhe__corpo">
-            <label class="chk chk--linha"><input type="checkbox" data-a="pausa"> Fecha no meio do dia</label>
-            <div class="horario-par" id="a-pausa-campos">
-              <label class="campo">Fecha às<input id="a-pausa-ini" type="time" data-a="pausaIni"></label>
-              <label class="campo">Reabre às<input id="a-pausa-fim" type="time" data-a="pausaFim"></label>
-            </div>
-            <div class="pergunta" id="a-acordo" hidden>
-              <p id="a-acordo-txt"></p>
-              <label class="chk chk--linha"><input type="checkbox" data-a="acordoIntervalo"> Tenho acordo escrito ou convenção que permite intervalo maior que 2h</label>
-            </div>
             <div class="pergunta-sn">
               <p>Atividade</p>
               <div class="seg" role="radiogroup" aria-label="Atividade">
@@ -205,7 +220,7 @@
       <p class="turnos-frase" id="a-turnos-frase"></p>
       <p class="dica" id="a-turnos-nota" hidden></p>
       <div class="necessidade" id="a-nec"></div>
-      <p class="dica">Conte quem precisa estar lá ao mesmo tempo. Ex.: 2 no caixa + 1 na reposição = 3.</p>
+      <p class="dica">Conte quem precisa estar lá ao mesmo tempo. Ex.: 2 no caixa + 1 na reposição = 3. Se um turno não precisa de ninguém em algum dia, coloque 0. Os horários de cada turno podem ser ajustados depois, na ferramenta <a href="#escala">Escala da semana</a>.</p>
       <div class="passo__acoes">
         <button type="button" class="btn btn--sec" data-ir-passo="2">Voltar</button>
         <button type="button" class="btn btn--pri" data-ir-passo="4">Continuar</button>
@@ -234,7 +249,7 @@
         <div class="nomes__lista" id="a-nomes"></div>
       </details>
       <details class="nomes conta">
-        <summary>Ver a conta</summary>
+        <summary>Como chegamos nesse número?</summary>
         <div class="resultado" id="a-equipe"></div>
       </details>
       <div class="passo__acoes" id="a-gerar-botoes">
@@ -362,7 +377,7 @@
       <h2>Minha equipe dá conta?</h2>
       <button type="button" class="btn btn--sec" data-imprimir="equipe"><svg class="ic"><use href="#i-imprimir"/></svg>Imprimir / salvar PDF</button>
     </div>
-    <p class="painel__intro">Marque os dias em que o negócio abre e quantas pessoas você precisa em cada um. Cada funcionário na escala 5x2 cobre 5 pessoas-dia por semana. <span class="dica">1 pessoa-dia = 1 pessoa trabalhando 1 dia.</span></p>
+    <p class="painel__intro">Marque os dias em que o negócio abre e quantas pessoas você precisa em cada um. Cada funcionário na escala 5x2 trabalha 5 dias por semana.</p>
 
     <div class="dias-equipe" id="q-dias"></div>
 
@@ -386,13 +401,13 @@
 
     <div class="campos campos--2">
       <div class="campo">
-        <label for="f-turnos">Pessoas-dia a cobrir por semana</label>
+        <label for="f-turnos">Dias de trabalho que faltam na semana</label>
         <input id="f-turnos" data-k="refTurnos" inputmode="numeric" autocomplete="off" aria-describedby="f-turnos-dica">
-        <p class="dica" id="f-turnos-dica">1 pessoa-dia = 1 pessoa trabalhando 1 dia.</p>
+        <p class="dica" id="f-turnos-dica">Ex.: falta 1 pessoa na segunda e 1 no sábado = 2.</p>
         <button type="button" class="link" id="f-usar-equipe"></button>
       </div>
       <div class="campo">
-        <label for="f-horas">Horas de trabalho em cada pessoa-dia</label>
+        <label for="f-horas">Horas de cada um desses dias</label>
         <input id="f-horas" data-k="refHoras" autocomplete="off" placeholder="8h24" aria-describedby="f-horas-dica">
         <p class="dica" id="f-horas-dica">Escreva como 8h24 ou 8h.</p>
       </div>

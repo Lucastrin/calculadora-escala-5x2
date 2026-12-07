@@ -32,7 +32,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const lista = (itens) => (itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`);
   const plural = (n, um, varios) => `${numCurto(n)} ${n === 1 ? um : varios}`;
-  const pessoasDia = (n) => plural(n, 'pessoa-dia', 'pessoas-dia');
+  const pessoasDia = (n) => plural(n, 'dia de trabalho', 'dias de trabalho');
   const mesNome = (mes, ano) => `${MESES[mes - 1]} de ${ano}`;
   const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -96,7 +96,16 @@
   const diasDoMes = (ano, mes) => Array.from({ length: diasNoMes(ano, mes) }, (_, i) => isoDe(ano, mes, i + 1));
 
   /* ---------- regras ---------- */
-  const faseDaData = (iso) => R.fases.find((f) => (!f.inicio || iso >= f.inicio) && (!f.fim || iso <= f.fim)) || R.fases[R.fases.length - 1];
+  const faseDaDataBase = (iso) => R.fases.find((f) => (!f.inicio || iso >= f.inicio) && (!f.fim || iso <= f.fim)) || R.fases[R.fases.length - 1];
+  // Fase de 42h com limite de 8h por dia: o padrão seguro. 8h24 só quando o dono marca que a categoria não tem acordo/convenção.
+  const FASES_8H = new Map();
+  const faseDaData = (iso) => {
+    const f = faseDaDataBase(iso);
+    if (!(f.limiteDiaMin > 480) || estado.limite824 === '824') return f;
+    if (!FASES_8H.has(f.id)) FASES_8H.set(f.id, { ...f, limiteDiaMin: 480, notaLimite: null,
+      alertaDia: 'passou de 8h no dia. Você escolheu o limite de 8h por dia; 8h24 só sem acordo ou convenção fechado até 15/12/2026.' });
+    return FASES_8H.get(f.id);
+  };
   const dataPadrao = () => { const h = hojeISO(); const min = R.planejamento.dataPadraoMinima; return h < min ? min : h; };
   const dataRef = () => estado.data || dataPadrao();
   const faseAtual = () => faseDaData(dataRef());
@@ -168,6 +177,7 @@
       salario: '3.000,00',
       horasExtras: '10',
       conv30: false,
+      limite824: '8',
       pessoas: [novaPessoa(1), novaPessoa(2)],
       rodMes: d.getMonth() + 1,
       rodAno: d.getFullYear(),
@@ -251,6 +261,7 @@
     preencherCampos(el);
     salvar();
     if (k === 'rodMes' || k === 'rodAno' || k === 'atividade') desenharRodizio();
+    if (k === 'limite824') { desenharEscala(); desenharRegra(); }
     calcularTudo();
   }
 
@@ -354,9 +365,9 @@
     const ad = R.horaExtra;
     $('#h-tabela tbody').innerHTML = R.fases.map((f) => {
       const h = ok ? sal / f.divisor : 0;
-      const marca = f === atual ? ' class="atual"' : '';
+      const marca = f.id === atual.id ? ' class="atual"' : '';
       return `<tr${marca}>
-        <th scope="row">${f.horasSemana}h por semana<span class="tabela__sub">divisor ${f.divisor}${f === atual ? ' · vale na data escolhida' : ''}</span></th>
+        <th scope="row">${f.horasSemana}h por semana<span class="tabela__sub">divisor ${f.divisor}${f.id === atual.id ? ' · vale na data escolhida' : ''}</span></th>
         <td data-rot="Hora normal">${ok ? R$(h) : '–'}</td>
         <td data-rot="Hora extra 50%">${ok ? R$(h * (1 + ad.adicional)) : '–'}</td>
         <td data-rot="Hora extra 100%">${ok ? R$(h * (1 + ad.adicionalDobro)) : '–'}</td>
@@ -827,12 +838,12 @@
   function estruturaDoNegocio(neg, fase) {
     const pausa = intervaloDaPausa(neg, fase);
     if (pausa) return pausa.int > R.intervaloMaximoSemAcordoMin && !neg.acordoIntervalo ? { tipo: 'dois', nomes: ['Almoço', 'Jantar'] } : { tipo: 'um' };
-    if (neg.intermediario) {
-      const ab = paraMin(neg.abre) ?? 480;
-      let fe = paraMin(neg.fecha) ?? 1020;
-      if (fe <= ab) fe += 1440;
-      if (fe - ab - intPara(fe - ab) > fase.limiteDiaMin) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
-    }
+    const ab = paraMin(neg.abre) ?? 480;
+    let fe = paraMin(neg.fecha) ?? 1020;
+    if (fe <= ab) fe += 1440;
+    // Dia tão longo que manhã + tarde deixam um buraco no meio: precisa do intermediário.
+    if (fe - ab > 2 * (fase.limiteDiaMin + 60)) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
+    if (neg.intermediario && fe - ab - intPara(fe - ab) > fase.limiteDiaMin) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
     if (Number(neg.turnos) === 2) return { tipo: 'dois', nomes: ['Manhã', 'Tarde'] };
     return { tipo: 'um' };
   }
@@ -1238,8 +1249,8 @@
       negocio: id,
       abre: m.abre, fecha: m.fecha,
       pausa: !!m.pausa,
-      pausaIni: m.pausa ? m.pausa[0] : '15:00',
-      pausaFim: m.pausa ? m.pausa[1] : '18:00',
+      pausaIni: m.pausa ? m.pausa[0] : '12:00',
+      pausaFim: m.pausa ? m.pausa[1] : '14:00',
       acordoIntervalo: false,
       atividade: m.atividade,
       // pessoas: total do dia no modelo, usado só para pré-preencher o passo 3; nec: o que o dono escreve por turno
@@ -1412,23 +1423,28 @@
     const necessarios = neg.necPorTurno.flat().reduce((s, x) => s + x, 0);
     const func = Math.max(0, Math.round(valor(a.func) || 0));
     const disponiveis = func * R.equipe.diasPorFuncionario;
-    return { necessarios, func, disponiveis, falta: necessarios - disponiveis };
+    return { necessarios, func, disponiveis, falta: necessarios - disponiveis, turnos: neg.necPorTurno.length };
   }
 
   function htmlConta(c, abertos, msgPrincipal) {
+    const dt = (n) => `${n} ${n === 1 ? 'dia de trabalho' : 'dias de trabalho'}`;
+    const D = R.equipe.diasPorFuncionario;
     let msg = msgPrincipal;
     if (msg) { /* mensagem já decidida (passo 3, pela escala gerada) */ }
-    else if (c.falta > 0) msg = aviso(`${c.falta === 1 ? 'Falta' : 'Faltam'} <strong>${pessoasDia(c.falta)}</strong> por semana: reorganizar a escala, estender a jornada ou contratar reforço.`);
-    else if (c.falta < 0) msg = aviso(`A equipe dá conta e ${c.falta === -1 ? 'sobra' : 'sobram'} ${pessoasDia(-c.falta)} por semana para cobrir férias e faltas.`, 'ok');
+    else if (c.falta > 0) {
+      const gente = Math.ceil(c.falta / D);
+      msg = aviso(`${c.falta === 1 ? 'Falta' : 'Faltam'} <strong>${dt(c.falta)}</strong> na semana. Isso dá mais ou menos <strong>${gente} ${gente === 1 ? 'funcionário' : 'funcionários'} a mais</strong>, ou hora extra e reforço para cobrir.`);
+    }
+    else if (c.falta < 0) msg = aviso(`A equipe dá conta e ${c.falta === -1 ? 'sobra' : 'sobram'} ${dt(-c.falta)} na semana para cobrir férias e faltas.`, 'ok');
     else msg = aviso('A equipe dá conta certinho, sem sobra para cobrir férias e faltas.', 'ok');
     return `
-      <dl class="numeros">
-        <div><dt>Pessoas-dia necessárias</dt><dd>${c.necessarios}</dd><dd class="numeros__conta">soma das pessoas nos ${abertos} dias abertos</dd></div>
-        <div><dt>Pessoas-dia disponíveis</dt><dd>${c.disponiveis}</dd><dd class="numeros__conta">${c.func} ${c.func === 1 ? 'funcionário' : 'funcionários'} × ${R.equipe.diasPorFuncionario} dias</dd></div>
-        <div><dt>Diferença</dt><dd>${c.falta > 0 ? '−' + c.falta : '+' + (-c.falta)}</dd><dd class="numeros__conta">${Math.abs(c.falta) === 1 ? 'pessoa-dia' : 'pessoas-dia'} ${c.falta > 0 ? 'faltando' : 'sobrando'}</dd></div>
-      </dl>
-      <p class="dica">1 pessoa-dia = 1 pessoa trabalhando 1 dia.</p>
-      <ul class="avisos">${msg}</ul>`;
+      <ol class="conta-passos">
+        <li><span>Seu horário precisa de</span> <strong>${dt(c.necessarios)}</strong> <small>por semana: é a soma das pessoas que você pediu em cada um dos ${abertos} dias abertos${c.turnos > 1 ? ' e em cada turno' : ''}.</small></li>
+        <li><span>Cada funcionário trabalha</span> <strong>${D} dias</strong> <small>por semana e folga 2.</small></li>
+        <li><span>Com ${c.func} ${c.func === 1 ? 'funcionário' : 'funcionários'}:</span> <strong>${c.func} × ${D} = ${dt(c.disponiveis)}</strong></li>
+      </ol>
+      <ul class="avisos">${msg}</ul>
+      <p class="dica">Esta é a conta rápida. O número do quadro amarelo vem da escala montada de verdade, com o rodízio de domingos e os turnos, por isso pode ser um pouco maior.</p>`;
   }
 
   /* ---------- passo 3: pessoas ao mesmo tempo, por turno ---------- */
@@ -1445,7 +1461,7 @@
     $('#a-turnos-nota').hidden = !fase.notaLimite;
     const semMeio = a.intermediario && turnos.length < 3 && !intervaloDaPausa(neg, fase) ? ' O dia cabe numa jornada só, então não precisa de turno intermediário.' : '';
     $('#a-turnos-frase').textContent = semMeio ? `${base} Cada pessoa cobre o dia inteiro (${horarioDoTurno(turnos[0])}).${semMeio}` : turnos.length === 3
-      ? `${base} Você escolheu 3 turnos: ${lista2[0]}, ${lista2[1]} e ${lista2[2]}.`
+      ? `${base} ${a.intermediario ? 'Você escolheu 3 turnos' : 'O dia é longo, então a escala tem 3 turnos'}: ${lista2[0]}, ${lista2[1]} e ${lista2[2]}.`
       : turnos.length > 1
       ? `${base} Por isso a escala tem 2 turnos: ${lista2[0]} e ${lista2[1]}.`
       : `${base} Cada pessoa cobre o dia inteiro (${horarioDoTurno(turnos[0])}).`;
@@ -1476,7 +1492,7 @@
   // Roda o gerador de verdade para n = 1..10 e fica com o menor n sem falta no mês escolhido. Não grava nada.
   let minimoCache = null;
   let atualCache = null;
-  const chaveNegocio = (a) => JSON.stringify([a.dias, a.abre, a.fecha, a.pausa, a.pausaIni, a.pausaFim, a.acordoIntervalo, a.atividade, a.intermediario, a.mulheresDomingo, a.mes, a.ano, dataRef()]);
+  const chaveNegocio = (a) => JSON.stringify([a.dias, a.abre, a.fecha, a.pausa, a.pausaIni, a.pausaFim, a.acordoIntervalo, a.atividade, a.intermediario, a.mulheresDomingo, estado.limite824, a.mes, a.ano, dataRef()]);
   // Gera com n pessoas sem gravar nada e devolve a falta do mês (e as horas de cada pessoa-dia que falta).
   function simular(n) {
     const foto = JSON.stringify(estado);
@@ -1599,6 +1615,7 @@
   // A jornada define os limites da simulação; o mês é escolhido no rodízio.
   function desenharRegra() {
     const h = faseAtual().horasSemana;
+    $('#a-q-limite').hidden = h !== 42;
     $$('[data-regra]').forEach((r) => { r.checked = (r.value === '2026-12-16' && h === 42) || (r.value === '2027-12-16' && h === 40); });
   }
   $$('[data-regra]').forEach((r) => r.addEventListener('change', () => {
@@ -1893,7 +1910,7 @@
     const enc = Math.max(0, valor(estado.refEnc) || 0);
     if (cs.msg) return { erro: `${cs.msg} Corrija o salário para ver os custos.` };
     if (!cs.ok || !(pd > 0) || !(hDia > 0)) {
-      return { erro: 'Preencha as pessoas-dia, as horas de cada pessoa-dia e o salário da equipe para ver a comparação.' };
+      return { erro: 'Preencha os dias de trabalho que faltam, as horas de cada um e o salário da equipe para ver a comparação.' };
     }
     const semanas = R.equipe.semanasPorMes;
     const minDia = Math.round(hDia * 60);
@@ -2049,6 +2066,7 @@
   function iniciar() {
     if (estado.assist && estado.assist.mulheresDomingo == null) estado.assist.mulheresDomingo = true;
     if (estado.assist && estado.assist.intermediario == null) estado.assist.intermediario = false;
+    if (estado.limite824 == null) estado.limite824 = '8';
     if (!location.hash.startsWith('#ver=')) atualizarCalendario();
     preencherSelectsMes();
     preencherCampos();
