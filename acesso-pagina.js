@@ -57,7 +57,7 @@
   const sup = $('#suporte');
   if (zap.length >= 12) {
     const href = `https://wa.me/${zap}?text=${encodeURIComponent(A.mensagemSuporte)}`;
-    sup.innerHTML = `<a class="btn btn--pri btn--largo" href="${esc(href)}" target="_blank" rel="noopener">Falar com o suporte no WhatsApp</a>`;
+    sup.innerHTML = `<p class="suporte__zap">Ficou com dúvida? <a href="${esc(href)}" target="_blank" rel="noopener">Fale com o suporte no WhatsApp</a></p>`;
   } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     const href = `mailto:${email}?subject=${encodeURIComponent(A.assuntoSuporte)}&body=${encodeURIComponent(A.mensagemSuporte)}`;
     sup.innerHTML = `<a class="btn btn--pri btn--largo" href="${esc(href)}">Falar com o suporte por e-mail</a>

@@ -84,3 +84,5 @@ html.sem-rolar, html.sem-rolar body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .folha__fundo, .folha__painel, .bolinha { transition: none; }
 }
+.suporte__zap { margin: 18px 0 0; text-align: center; font-size: 14px; color: var(--marinho); opacity: .8; }
+.suporte__zap a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
