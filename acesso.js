@@ -9,7 +9,7 @@
 */
 window.ACESSO = {
   produto: 'Mapa Fácil da Escala 5x2',
-  atualizadoEm: '25/11/2026',
+  atualizadoEm: '07/12/2026',
   baseLegal: 'de acordo com a EC 141/2026, o Decreto 13.173/2026 e a Portaria MTE 2.041/2026',
 
   suporteEmail: 'planilhas@triux.com.br',
@@ -19,7 +19,7 @@ window.ACESSO = {
   calculadora: 'https://mapafaciltriux.vercel.app/#inicio',
 
   arquivos: {
-    guia: 'https://drive.google.com/file/d/1p10MweQX8DWt7mSL_XYWDltki-wwVYhq/view?usp=sharing',
+    guia: 'https://drive.google.com/file/d/1SzTwuTXd9N-h1tv9IzJDDES8dK42-lG1/view?usp=sharing',
     modelos: 'https://drive.google.com/file/d/1gzGJ7xClkACEZ8z_C0ZcWUTek28_MxIe/view?usp=sharing',
     kit: 'https://drive.google.com/file/d/1CqkleGVpM6Km6jm-9Ph0n5pqbCbgwsGV/view?usp=sharing'
   },
