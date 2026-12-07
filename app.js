@@ -837,7 +837,15 @@
   // Estrutura dos turnos, decidida pelo horário mais comum: um turno, Manhã/Tarde ou Almoço/Jantar.
   function estruturaDoNegocio(neg, fase) {
     const pausa = intervaloDaPausa(neg, fase);
-    if (pausa) return pausa.int > R.intervaloMaximoSemAcordoMin && !neg.acordoIntervalo ? { tipo: 'dois', nomes: ['Almoço', 'Jantar'] } : { tipo: 'um' };
+    if (pausa) {
+      const longa = pausa.int > R.intervaloMaximoSemAcordoMin && !neg.acordoIntervalo;
+      const aberto = (pausa.fecha - pausa.abre) - (pausa.pf - pausa.pi);
+      // Restaurante: turnos cheios que se sobrepõem (a equipe prepara enquanto está fechado).
+      if (neg.negocio === 'restaurante') return longa ? { tipo: 'dois', nomes: ['Almoço', 'Jantar'] } : { tipo: 'um' };
+      // Demais negócios: ninguém trabalha com a porta fechada. Um turno antes da pausa e outro depois.
+      if (longa || aberto > fase.limiteDiaMin) return { tipo: 'blocos', nomes: ['Manhã', 'Tarde'], motivo: longa ? 'pausa' : 'longo' };
+      return { tipo: 'um' };
+    }
     const ab = paraMin(neg.abre) ?? 480;
     let fe = paraMin(neg.fecha) ?? 1020;
     if (fe <= ab) fe += 1440;
@@ -875,6 +883,15 @@
         montarTurno(est.nomes[1], fecha - pres, fecha, int, lim, 'metade')
       ];
     }
+    if (est.tipo === 'blocos') {
+      // Turno 1: da abertura até a pausa. Turno 2: da reabertura até o fechamento.
+      // Num dia mais curto (ex.: sábado até 13h), o turno que cai fora do horário fica vazio nesse dia.
+      const pi = paraMin(neg.pausaIni), pf = paraMin(neg.pausaFim);
+      const fimA = Math.min(fecha, pi > abre ? pi : fecha);
+      const iniB = Math.max(abre, pf);
+      const bloco = (nome, ini, fim) => (fim - ini >= 60 ? montarTurno(nome, ini, fim, intPara(fim - ini), lim, 'cheio') : { nome, vazio: true, ent: hhmm(ini), sai: hhmm(ini), int: '0', liq: 0, divisao: 'cheio' });
+      return [bloco(est.nomes[0], abre, fimA), bloco(est.nomes[1], iniB, fecha)];
+    }
     const pausa = intervaloDaPausa(neg, fase);
     if (pausa) {
       // Com acordo (ou pausa curta): começa na abertura, para na pausa e volta na reabertura.
@@ -900,9 +917,9 @@
     for (let passada = 0; passada < 2; passada++) {
       for (let j = 0; j < base.length; j++) {
         for (let d = 0; d < 7; d++) {
-          const a = porDia[d] && porDia[d][j];
+          const a = porDia[d] && porDia[d][j] && !porDia[d][j].vazio ? porDia[d][j] : null;
           const e = (d + 1) % 7;
-          const b = porDia[e] && porDia[e][j];
+          const b = porDia[e] && porDia[e][j] && !porDia[e][j].vazio ? porDia[e][j] : null;
           if (!a || !b) continue;
           let fimA = paraMin(a.sai);
           if (fimA <= paraMin(a.ent)) fimA += 1440;
@@ -1005,6 +1022,8 @@
       ? aberto.map((ab, d) => (ab ? necT.reduce((s, arr) => s + (arr[d] || 0), 0) : 0))
       : neg.dias.map((d) => (d.aberto ? Math.max(0, Math.round(valor(d.pessoas) || 0)) : 0));
     const somaFalta = (f) => f.flat().reduce((s, x) => s + x, 0);
+    // Dia em que um turno fica fora do horário (ex.: tarde num sábado que fecha 13h): para esse turno, o dia conta como fechado.
+    const abertoT = turnos.map((_, j) => aberto.map((ab, d) => ab && !(porDia[d] && porDia[d][j] && porDia[d][j].vazio)));
     if (turnos.length === 1) {
       const r = gerarCiclo(n, need, aberto, P);
       return { turnos, porDia, grupos: [{ turno: turnos[0], indice: 0, ciclos: r.ciclos, falta: r.falta, need }] };
@@ -1026,15 +1045,15 @@
       }
       return { turnos, porDia, grupos: best.grupos };
     }
-    const needM = necT ? necT[0].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[0]));
-    const needT = necT ? necT[1].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[1]));
+    const needM = (necT ? necT[0].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[0]))).map((x, d) => (abertoT[0][d] ? x : 0));
+    const needT = (necT ? necT[1].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[1]))).map((x, d) => (abertoT[1][d] ? x : 0));
     const totalM = needM.reduce((s, x) => s + x, 0);
     const totalT = needT.reduce((s, x) => s + x, 0);
     let melhor = null;
     const ks = Array.from({ length: n + 1 }, (_, k) => k);
     for (const k of ks) {
-      const a = k > 0 ? gerarCiclo(k, needM, aberto, P) : { ciclos: [], falta: Array.from({ length: P }, () => needM.slice()) };
-      const b = n - k > 0 ? gerarCiclo(n - k, needT, aberto, P) : { ciclos: [], falta: Array.from({ length: P }, () => needT.slice()) };
+      const a = k > 0 ? gerarCiclo(k, needM, abertoT[0], P) : { ciclos: [], falta: Array.from({ length: P }, () => needM.slice()) };
+      const b = n - k > 0 ? gerarCiclo(n - k, needT, abertoT[1], P) : { ciclos: [], falta: Array.from({ length: P }, () => needT.slice()) };
       const falta = somaFalta(a.falta) + somaFalta(b.falta);
       const desvio = Math.abs(k - (n * totalM) / Math.max(1, totalM + totalT));
       if (!melhor || falta < melhor.falta || (falta === melhor.falta && desvio < melhor.desvio)) {
@@ -1279,16 +1298,17 @@
     neg.turnos = span - intPara(span) > fase.limiteDiaMin ? '2' : '1';
     const nomes = turnosDoNegocio(neg, fase).map((t) => t.nome);
     neg.nomesTurnos = nomes;
-    neg.necPorTurno = nomes.map((nome) => a.dias.map((d, i) => (d.aberto ? necessidadeAssist(a, i, nome, nomes) : 0)));
+    neg.turnosSeparados = estruturaDoNegocio(neg, fase).tipo === 'blocos';
+    neg.necPorTurno = nomes.map((nome) => a.dias.map((d, i) => (d.aberto ? necessidadeAssist(a, i, nome, nomes, neg.turnosSeparados) : 0)));
     return neg;
   }
   // Pessoas ao mesmo tempo num turno de um dia: o que o dono escreveu ou, sem isso, o total do modelo dividido entre os turnos.
-  function necessidadeAssist(a, i, nome, nomes) {
+  function necessidadeAssist(a, i, nome, nomes, separados) {
     const d = a.dias[i];
     const v = d.nec && d.nec[nome];
     if (v != null && v !== '') return Math.max(0, Math.round(valor(v) || 0));
     const total = Math.max(0, Math.round(valor(d.pessoas) || 0));
-    if (nomes.length < 2) return total;
+    if (nomes.length < 2 || separados) return total;
     if (nomes.length === 3) return divideTres(total, nome);
     return nome === nomes[0] ? Math.ceil(total / 2) : Math.floor(total / 2);
   }
@@ -1332,7 +1352,7 @@
     const longo = !!p && p.int > R.intervaloMaximoSemAcordoMin;
     $('#a-acordo').hidden = !longo;
     if (longo) {
-      $('#a-acordo-txt').textContent = `Com um turno só, o intervalo ficaria com ${horas(p.int)}. Acima de ${horas(R.intervaloMaximoSemAcordoMin)}, só com acordo escrito ou convenção. Sem isso, a escala usa dois turnos: Almoço e Jantar.`;
+      $('#a-acordo-txt').textContent = `A pausa é de ${horas(p.int)}. Para a mesma pessoa trabalhar antes e depois dela, o intervalo passaria de ${horas(R.intervaloMaximoSemAcordoMin)}, o que só vale com acordo escrito ou convenção. Sem isso, a escala separa um turno antes e outro depois da pausa.`;
     }
   }
   function desenharDiasAssist() {
@@ -1460,6 +1480,10 @@
     $('#a-turnos-nota').textContent = fase.notaLimite || '';
     $('#a-turnos-nota').hidden = !fase.notaLimite;
     const semMeio = a.intermediario && turnos.length < 3 && !intervaloDaPausa(neg, fase) ? ' O dia cabe numa jornada só, então não precisa de turno intermediário.' : '';
+    const est = estruturaDoNegocio(neg, fase);
+    if (est.tipo === 'blocos') {
+      $('#a-turnos-frase').textContent = `${base} Como o negócio fecha das ${a.pausaIni} às ${a.pausaFim}, a escala tem um turno antes e outro depois da pausa: ${lista2[0]} e ${lista2[1]}. ${est.motivo === 'pausa' ? `Uma pessoa só não pode fazer os dois, porque a pausa passa de ${horas(R.intervaloMaximoSemAcordoMin)} (só com acordo escrito ou convenção).` : `Uma pessoa só não consegue fazer os dois sem passar de ${horas(fase.limiteDiaMin)} no dia.`} Por isso cada turno pode ter gente diferente, inclusive meio período.`;
+    } else
     $('#a-turnos-frase').textContent = semMeio ? `${base} Cada pessoa cobre o dia inteiro (${horarioDoTurno(turnos[0])}).${semMeio}` : turnos.length === 3
       ? `${base} ${a.intermediario ? 'Você escolheu 3 turnos' : 'O dia é longo, então a escala tem 3 turnos'}: ${lista2[0]}, ${lista2[1]} e ${lista2[2]}.`
       : turnos.length > 1
@@ -1473,7 +1497,7 @@
         const h = horarioDia(a, i);
         return `<div class="nec-linha" data-i="${i}">
           <span class="nec-dia"><strong>${DIAS[i]}</strong> ${h.abre}–${h.fecha}</span>
-          ${neg.nomesTurnos.map((nome, j) => `<label><span class="nec-rot">${cols[j]}</span><input data-nec="${esc(nome)}" inputmode="numeric" value="${necessidadeAssist(a, i, nome, neg.nomesTurnos)}" aria-label="${DIAS_NOME[i]}, ${turnos.length > 1 ? cols[j].toLowerCase() : 'pessoas ao mesmo tempo'}"></label>`).join('')}
+          ${neg.nomesTurnos.map((nome, j) => `<label><span class="nec-rot">${cols[j]}</span><input data-nec="${esc(nome)}" inputmode="numeric" value="${necessidadeAssist(a, i, nome, neg.nomesTurnos, neg.turnosSeparados)}" aria-label="${DIAS_NOME[i]}, ${turnos.length > 1 ? cols[j].toLowerCase() : 'pessoas ao mesmo tempo'}"></label>`).join('')}
         </div>`;
       }).join('')}`;
     $('#a-nec').style.setProperty('--cols', String(cols.length));
