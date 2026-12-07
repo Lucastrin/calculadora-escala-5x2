@@ -827,7 +827,12 @@
   function estruturaDoNegocio(neg, fase) {
     const pausa = intervaloDaPausa(neg, fase);
     if (pausa) return pausa.int > R.intervaloMaximoSemAcordoMin && !neg.acordoIntervalo ? { tipo: 'dois', nomes: ['Almoço', 'Jantar'] } : { tipo: 'um' };
-    if (neg.intermediario) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
+    if (neg.intermediario) {
+      const ab = paraMin(neg.abre) ?? 480;
+      let fe = paraMin(neg.fecha) ?? 1020;
+      if (fe <= ab) fe += 1440;
+      if (fe - ab - intPara(fe - ab) > fase.limiteDiaMin) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
+    }
     if (Number(neg.turnos) === 2) return { tipo: 'dois', nomes: ['Manhã', 'Tarde'] };
     return { tipo: 'um' };
   }
@@ -901,7 +906,7 @@
     return { base, porDia };
   }
   // Com dois turnos sobrepostos, a necessidade do dia é dividida: o turno que abre fica com a metade arredondada para cima.
-  const divideTres = (n, nome) => { const b = Math.floor(n / 3), r = n % 3; return b + ((nome === 'Manhã' && r >= 1) || (nome === 'Tarde' && r >= 2) ? 1 : 0); };
+  const divideTres = (n, nome) => { if (n <= 0) return 0; if (n < 3) return 1; const b = Math.floor(n / 3), r = n % 3; return b + ((nome === 'Manhã' && r >= 1) || (nome === 'Tarde' && r >= 2) ? 1 : 0); };
   const necessidadeDoTurno = (n, turno) => (!turno ? n : turno.divisao === 'terco' ? divideTres(n, turno.nome) : turno.divisao !== 'metade' ? n : ['Manhã', 'Almoço'].includes(turno.nome) ? Math.ceil(n / 2) : Math.floor(n / 2));
 
   const combinacoes = (arr, k) => (k <= 0 ? [[]] : arr.flatMap((x, i) => combinacoes(arr.slice(i + 1), k - 1).map((c) => [x, ...c])));
@@ -1281,7 +1286,14 @@
     const a = estado.assist;
     const k = el.dataset.a;
     if (el.type === 'checkbox') a[k] = el.checked;
-    else if (el.type === 'radio') { if (!el.checked) return; a[k] = el.value; }
+    else if (el.type === 'radio') { if (!el.checked) return; a[k] = el.value === 'true' ? true : el.value === 'false' ? false : el.value; }
+    else if ((k === 'abre' || k === 'fecha') && el.value) {
+      // Muda o horário de todos os dias que estavam no horário mais comum (os dias diferentes ficam como estão).
+      const antigo = a[k];
+      a.dias.forEach((d) => { if (!d[k] || d[k] === antigo) d[k] = el.value; });
+      a[k] = el.value;
+      desenharDiasAssist();
+    }
     else if (k === 'mes' || k === 'ano') a[k] = Number(el.value);
     else a[k] = el.value;
     preencherCampos(el);
@@ -1297,7 +1309,8 @@
     $('#a-negocios').innerHTML = Object.entries(R.modelos).map(([id, m]) =>
       `<button type="button" class="negocio" data-neg="${id}" aria-pressed="${estado.assist.negocio === id}">${icone(id, 'ic ic--g')}<span>${m.nome}</span></button>`).join('');
     $('#a-form').hidden = !estado.assist.negocio;
-    $('#a-p2-seguir').disabled = !estado.assist.negocio;
+    $('#a-escolha-dica').hidden = !!estado.assist.negocio;
+    $('#a-p2-seguir').disabled = !estado.assist.negocio || !estado.assist.dias.some((d) => d.aberto);
     $('#a-pausa-campos').hidden = !estado.assist.pausa;
     mostrarPerguntaAcordo();
   }
@@ -1313,19 +1326,35 @@
   }
   function desenharDiasAssist() {
     const a = estado.assist;
+    $('#a-dias-chips').innerHTML = a.dias.map((d, i) =>
+      `<label class="dia-chip"><input type="checkbox" data-dia="${i}" ${d.aberto ? 'checked' : ''}><span>${DIAS[i]}</span></label>`).join('');
+    const diferentes = [];
     $('#a-dias').innerHTML = a.dias.map((d, i) => {
+      if (!d.aberto) return '';
       const h = horarioDia(a, i);
-      const off = d.aberto ? '' : 'disabled';
-      return `
-      <div class="dia-eq${d.aberto ? '' : ' dia-eq--fechado'}" data-i="${i}">
-        <label class="chk"><input type="checkbox" data-ad="aberto" ${d.aberto ? 'checked' : ''}> ${DIAS[i]} abre</label>
-        <div class="dia-eq__horario">
-          <label>Abre<input type="time" data-ad="abre" value="${esc(h.abre)}" ${off} aria-label="Abre às, ${DIAS_NOME[i]}"></label>
-          <label>Fecha<input type="time" data-ad="fecha" value="${esc(h.fecha)}" ${off} aria-label="Fecha às, ${DIAS_NOME[i]}"></label>
-        </div>
+      if (h.abre !== a.abre || h.fecha !== a.fecha) diferentes.push(`${DIAS[i]} ${h.abre}–${h.fecha}`);
+      return `<div class="dia-hor${h.abre !== a.abre || h.fecha !== a.fecha ? ' dia-hor--dif' : ''}" data-i="${i}">
+        <span class="dia-hor__nome">${DIAS[i]}</span>
+        <input type="time" data-ad="abre" value="${esc(h.abre)}" aria-label="Abre às, ${DIAS_NOME[i]}">
+        <span aria-hidden="true">às</span>
+        <input type="time" data-ad="fecha" value="${esc(h.fecha)}" aria-label="Fecha às, ${DIAS_NOME[i]}">
       </div>`;
-    }).join('');
+    }).join('') || '<p class="vazio">Marque pelo menos um dia aberto.</p>';
+    $('#a-dias-resumo').textContent = diferentes.length ? `(${diferentes.join(' · ')})` : '(ex.: sábado até 13h)';
+    const algumAberto = a.dias.some((d) => d.aberto);
+    $('#a-p2-seguir').disabled = !a.negocio || !algumAberto;
+    $('#a-dias-aviso').hidden = algumAberto;
+    const ab = paraMin(a.abre), fe = paraMin(a.fecha);
+    $('#a-noite').hidden = !(ab != null && fe != null && fe <= ab);
+    $('#a-q-mulheres').hidden = !a.dias[6].aberto;
   }
+  $('#a-dias-chips').addEventListener('change', (ev) => {
+    const i = ev.target.dataset.dia;
+    if (i == null) return;
+    const a = estado.assist;
+    a.dias[Number(i)].aberto = ev.target.checked;
+    salvar(); desenharDiasAssist(); mostrarPerguntaAcordo();
+  });
   $('#a-mesmo-horario').addEventListener('click', () => {
     const a = estado.assist;
     a.dias.forEach((d) => { d.abre = a.abre; d.fecha = a.fecha; });
@@ -1339,19 +1368,12 @@
     desenharNegocios(); desenharDiasAssist(); preencherCampos();
     $(`[data-neg="${b.dataset.neg}"]`).focus();
   });
-  $('#a-dias').addEventListener('input', (ev) => {
+  $('#a-dias').addEventListener('change', (ev) => {
     const el = ev.target;
-    const box = el.closest('.dia-eq');
-    if (!box) return;
-    const d = estado.assist.dias[Number(box.dataset.i)];
-    if (el.dataset.ad === 'aberto') {
-      d.aberto = el.checked;
-      box.classList.toggle('dia-eq--fechado', !d.aberto);
-      $$('input:not([type="checkbox"])', box).forEach((x) => { x.disabled = !d.aberto; });
-    } else if (el.dataset.ad === 'abre' || el.dataset.ad === 'fecha') {
-      if (el.value) d[el.dataset.ad] = el.value;
-    }
-    salvar(); mostrarPerguntaAcordo();
+    const box = el.closest('[data-i]');
+    if (!box || !(el.dataset.ad === 'abre' || el.dataset.ad === 'fecha') || !el.value) return;
+    estado.assist.dias[Number(box.dataset.i)][el.dataset.ad] = el.value;
+    salvar(); desenharDiasAssist(); mostrarPerguntaAcordo();
   });
 
   function desenharNomes() {
@@ -1375,7 +1397,11 @@
     const n = Math.round(valor(estado.assist.func));
     const ok = Number.isFinite(n) && n >= 1 && n <= R.maxPessoasNaEscala;
     const erro = $('#a-func-erro');
-    if (mostrar || ok) erro.textContent = ok ? '' : `Escreva quantas pessoas entram na escala, de 1 a ${R.maxPessoasNaEscala}.`;
+    const escrito = String(estado.assist.func ?? '').trim() !== '';
+    const msg = Number.isFinite(n) && n > R.maxPessoasNaEscala
+      ? `A calculadora monta escala de até ${R.maxPessoasNaEscala} pessoas. Com mais gente, monte uma escala por setor ou turno.`
+      : `Escreva quantas pessoas entram na escala, de 1 a ${R.maxPessoasNaEscala}.`;
+    if (mostrar || ok || escrito) erro.textContent = ok ? '' : msg;
     $('#a-func').setAttribute('aria-invalid', String(!ok && !!erro.textContent));
     return ok;
   }
@@ -1406,7 +1432,7 @@
   }
 
   /* ---------- passo 3: pessoas ao mesmo tempo, por turno ---------- */
-  const NOME_NEGOCIO = { loja: 'Sua loja fica aberta', mercado: 'Seu mercado fica aberto', padaria: 'Sua padaria fica aberta', restaurante: 'Seu restaurante fica aberto', outro: 'Seu negócio fica aberto' };
+  const NOME_NEGOCIO = { loja: 'Sua loja fica aberta', mercado: 'Seu mercado fica aberto', farmacia: 'Sua farmácia fica aberta', padaria: 'Sua padaria fica aberta', restaurante: 'Seu restaurante fica aberto', outro: 'Seu negócio fica aberto' };
   function desenharNecessidade() {
     const a = estado.assist;
     const fase = faseAtual();
@@ -1414,8 +1440,11 @@
     const turnos = turnosDoNegocio(neg, fase);
     const quem = NOME_NEGOCIO[a.negocio] || NOME_NEGOCIO.outro;
     const lista2 = turnos.map((t) => `${t.nome} (${horarioDoTurno(t)})`);
-    const base = `${quem} até ${horas(neg.spanMaior)} por dia. Cada pessoa trabalha no máximo ${horas(fase.limiteDiaMin)} por dia nesta regra.${fase.notaLimite ? ' ' + fase.notaLimite : ''}`;
-    $('#a-turnos-frase').textContent = turnos.length === 3
+    const base = `${quem} até ${horas(neg.spanMaior)} por dia. Cada pessoa trabalha no máximo ${horas(fase.limiteDiaMin)} por dia nesta regra.`;
+    $('#a-turnos-nota').textContent = fase.notaLimite || '';
+    $('#a-turnos-nota').hidden = !fase.notaLimite;
+    const semMeio = a.intermediario && turnos.length < 3 && !intervaloDaPausa(neg, fase) ? ' O dia cabe numa jornada só, então não precisa de turno intermediário.' : '';
+    $('#a-turnos-frase').textContent = semMeio ? `${base} Cada pessoa cobre o dia inteiro (${horarioDoTurno(turnos[0])}).${semMeio}` : turnos.length === 3
       ? `${base} Você escolheu 3 turnos: ${lista2[0]}, ${lista2[1]} e ${lista2[2]}.`
       : turnos.length > 1
       ? `${base} Por isso a escala tem 2 turnos: ${lista2[0]} e ${lista2[1]}.`
@@ -2019,6 +2048,7 @@
 
   function iniciar() {
     if (estado.assist && estado.assist.mulheresDomingo == null) estado.assist.mulheresDomingo = true;
+    if (estado.assist && estado.assist.intermediario == null) estado.assist.intermediario = false;
     if (!location.hash.startsWith('#ver=')) atualizarCalendario();
     preencherSelectsMes();
     preencherCampos();

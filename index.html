@@ -38,6 +38,7 @@
     <symbol id="i-mercado" viewBox="0 0 24 24"><path d="M2.8 4.3c.9 0 1.8.1 2.7.1.8 3.5 1.6 7 2.5 10.5 3.6.1 7.3.1 10.9-.1.8-2.4 1.5-4.8 2.1-7.3-4.8-.2-9.6-.3-14.4-.3"/><path d="M9.6 19.4c-.8 0-1.4-.7-1.3-1.5.1-.7.7-1.3 1.4-1.2.8.1 1.3.7 1.3 1.5-.1.7-.7 1.2-1.4 1.2zM17.1 19.5c-.8 0-1.4-.7-1.3-1.5.1-.7.7-1.3 1.4-1.2.8.1 1.3.7 1.3 1.5-.1.7-.7 1.2-1.4 1.2z"/></symbol>
     <symbol id="i-padaria" viewBox="0 0 24 24"><path d="M4.4 16.9C2.6 15.1 3 12 5.2 9.5c2.6-3 7.3-5.6 11.4-5.8 2.7-.1 4.2 1.4 3.6 4-.9 4-4.8 8.4-9.1 10.3-2.6 1.1-5.1 0-6.7-1.1z"/><path d="M8.4 10.6c.8.8 1.4 1.7 1.8 2.7M11.9 8.3c.8.8 1.4 1.7 1.8 2.7M15.3 6.4c.7.8 1.2 1.6 1.5 2.5"/></symbol>
     <symbol id="i-restaurante" viewBox="0 0 24 24"><path d="M7.1 3.4c0 1.9-.1 3.9.1 5.8M4.6 3.6c-.2 2.1-.1 4.1.3 5.6.6 1.1 3.9 1.2 4.5 0 .4-1.6.4-3.6.2-5.6M7.2 9.9c-.1 3.6 0 7.2.1 10.8"/><path d="M17.4 20.7c-.1-5.9 0-11.8.1-17.3-2.5.9-3.9 3.6-3.9 7.3 0 1.3.6 2.3 2 2.6.6.1 1.2.1 1.8 0"/></symbol>
+    <symbol id="i-farmacia" viewBox="0 0 24 24"><path d="M9.3 3.8c1.8-.1 3.6-.1 5.4 0 .1 1.8.1 3.7 0 5.5 1.8-.1 3.7-.1 5.5 0 .1 1.8.1 3.6 0 5.4-1.8.1-3.7.1-5.5 0 .1 1.8.1 3.7 0 5.5-1.8.1-3.6.1-5.4 0-.1-1.8-.1-3.7 0-5.5-1.8.1-3.7.1-5.5 0-.1-1.8-.1-3.6 0-5.4 1.8-.1 3.7-.1 5.5 0-.1-1.8-.1-3.7 0-5.5z"/></symbol>
     <symbol id="i-outro" viewBox="0 0 24 24"><path d="M4.5 8.4c5-.3 10-.3 15 0 .3 3.9.3 7.9 0 11.8-5 .3-10 .3-15 0-.3-3.9-.3-7.9 0-11.8z"/><path d="M9 8.3c-.1-1.4 0-2.7.2-4 1.9-.2 3.8-.2 5.6 0 .2 1.3.3 2.6.2 4M4.6 13.1c5 .9 9.9.9 14.8 0"/></symbol>
   </defs>
 </svg>
@@ -113,55 +114,82 @@
 
     <!-- Passo 2 -->
     <div class="passo" data-passo="2">
-      <h2>Quando seu negócio abre?</h2>
-      <p class="painel__intro">Toque no tipo de negócio. Os dias e o horário já vêm preenchidos, e você muda o que quiser.</p>
+      <h2>Como funciona o seu negócio?</h2>
+      <p class="painel__intro">Escolha o tipo mais parecido. Os dias e o horário já vêm preenchidos, e você ajusta o que for diferente.</p>
       <div class="negocios" role="group" aria-label="Tipo de negócio" id="a-negocios"></div>
+      <p class="dica dica--centro" id="a-escolha-dica">Toque em um tipo para continuar.</p>
 
       <div class="negocio-form" id="a-form">
-        <div class="campos campos--3">
-          <div class="campo">
-            <label for="a-abre">Horário mais comum: abre às</label>
-            <input id="a-abre" type="time" data-a="abre">
+        <section class="bloco">
+          <h3 class="bloco__tit"><span class="bloco__n">1</span> Em que dias abre?</h3>
+          <div class="dias-chips" id="a-dias-chips" role="group" aria-label="Dias em que abre"></div>
+          <p class="campo__erro" id="a-dias-aviso" hidden>Marque pelo menos um dia em que o negócio abre.</p>
+        </section>
+
+        <section class="bloco">
+          <h3 class="bloco__tit"><span class="bloco__n">2</span> Que horas abre e fecha?</h3>
+          <div class="horario-par">
+            <label class="campo">Abre às<input id="a-abre" type="time" data-a="abre"></label>
+            <label class="campo">Fecha às<input id="a-fecha" type="time" data-a="fecha"></label>
           </div>
-          <div class="campo">
-            <label for="a-fecha">Fecha às</label>
-            <input id="a-fecha" type="time" data-a="fecha">
-            <button type="button" class="link" id="a-mesmo-horario">Mesmo horário todos os dias</button>
+          <p class="dica dica--alerta" id="a-noite" hidden>Fecha depois da meia-noite, no dia seguinte. Se não for isso, confira o horário.</p>
+          <details class="detalhe" id="a-dias-det">
+            <summary>Algum dia tem horário diferente? <span class="detalhe__ex" id="a-dias-resumo"></span></summary>
+            <div class="dias-hor" id="a-dias"></div>
+            <button type="button" class="link" id="a-mesmo-horario">Voltar todos para o mesmo horário</button>
+          </details>
+        </section>
+
+        <section class="bloco">
+          <h3 class="bloco__tit"><span class="bloco__n">3</span> Sobre a equipe</h3>
+          <div class="pergunta-sn" id="a-q-mulheres">
+            <p>Tem mulher que trabalha no domingo?</p>
+            <div class="seg" role="radiogroup" aria-label="Tem mulher que trabalha no domingo?">
+              <label><input type="radio" name="a-mulheres" value="true" data-a="mulheresDomingo"><span>Sim</span></label>
+              <label><input type="radio" name="a-mulheres" value="false" data-a="mulheresDomingo"><span>Não</span></label>
+            </div>
+            <p class="dica">Mulheres folgam no domingo a cada 2 semanas (CLT, art. 386).</p>
           </div>
-        </div>
-        <label class="chk chk--linha"><input type="checkbox" data-a="pausa"> Fecha no meio do dia</label>
-        <div class="campos campos--3" id="a-pausa-campos">
-          <div class="campo">
-            <label for="a-pausa-ini">Fecha às</label>
-            <input id="a-pausa-ini" type="time" data-a="pausaIni">
+          <div class="pergunta-sn">
+            <p>Como dividir o dia?</p>
+            <div class="seg seg--col" role="radiogroup" aria-label="Como dividir o dia">
+              <label><input type="radio" name="a-turnos3" value="false" data-a="intermediario"><span>A calculadora decide</span></label>
+              <label><input type="radio" name="a-turnos3" value="true" data-a="intermediario"><span>Manhã, intermediário e tarde</span></label>
+            </div>
           </div>
-          <div class="campo">
-            <label for="a-pausa-fim">Reabre às</label>
-            <input id="a-pausa-fim" type="time" data-a="pausaFim">
+        </section>
+
+        <details class="detalhe">
+          <summary>Mais opções <span class="detalhe__ex">fecha no almoço, atividade, feriado da cidade</span></summary>
+          <div class="detalhe__corpo">
+            <label class="chk chk--linha"><input type="checkbox" data-a="pausa"> Fecha no meio do dia</label>
+            <div class="horario-par" id="a-pausa-campos">
+              <label class="campo">Fecha às<input id="a-pausa-ini" type="time" data-a="pausaIni"></label>
+              <label class="campo">Reabre às<input id="a-pausa-fim" type="time" data-a="pausaFim"></label>
+            </div>
+            <div class="pergunta" id="a-acordo" hidden>
+              <p id="a-acordo-txt"></p>
+              <label class="chk chk--linha"><input type="checkbox" data-a="acordoIntervalo"> Tenho acordo escrito ou convenção que permite intervalo maior que 2h</label>
+            </div>
+            <div class="pergunta-sn">
+              <p>Atividade</p>
+              <div class="seg" role="radiogroup" aria-label="Atividade">
+                <label><input type="radio" name="a-ativ" value="comercio" data-a="atividade"><span>Comércio</span></label>
+                <label><input type="radio" name="a-ativ" value="outras" data-a="atividade"><span>Outras</span></label>
+              </div>
+              <p class="dica">Comércio: folga no domingo pelo menos 1 vez a cada 3 semanas. Outras: a cada 4.</p>
+            </div>
+            <div class="sub-bloco">
+              <p class="campo__rotulo">Feriado da sua cidade</p>
+              <p class="legenda" id="local-status" role="status"></p>
+              <div class="horario-par">
+                <label class="campo">Data<input type="date" id="local-data"></label>
+                <label class="campo">Nome<input id="local-nome" maxlength="80" placeholder="Ex.: Aniversário da cidade"></label>
+              </div>
+              <button type="button" class="link" id="local-adicionar">Adicionar feriado</button>
+              <ul id="local-lista"></ul>
+            </div>
           </div>
-        </div>
-        <div class="pergunta" id="a-acordo" hidden>
-          <p id="a-acordo-txt"></p>
-          <label class="chk chk--linha"><input type="checkbox" data-a="acordoIntervalo"> Tenho acordo escrito ou convenção que permite intervalo maior que 2h</label>
-        </div>
-        <fieldset class="campo campo--radio campo--largo">
-          <legend>Atividade</legend>
-          <label class="chk"><input type="radio" name="a-ativ" value="comercio" data-a="atividade"> Comércio</label>
-          <label class="chk"><input type="radio" name="a-ativ" value="outras" data-a="atividade"> Outras</label>
-        </fieldset>
-        <label class="chk chk--linha"><input type="checkbox" data-a="mulheresDomingo"> Tenho mulheres na equipe que trabalham no domingo (folga no domingo a cada 2 semanas)</label>
-        <label class="chk chk--linha"><input type="checkbox" data-a="intermediario"> Quero 3 turnos: manhã, intermediário e tarde</label>
-        <p class="campo__rotulo">Dias abertos e horário de cada dia</p>
-        <div class="dias-equipe dias-equipe--horario" id="a-dias"></div>
-        <details class="nomes"><summary>Cadastrar feriado local</summary>
-          <p class="legenda" id="local-status" role="status"></p>
-          <p>As datas aparecem no rodízio e no mural. Confira se a loja abre em cada feriado e ajuste a escala quando necessário.</p>
-          <div class="campos campos--3">
-            <div class="campo"><label for="local-data">Data local</label><input type="date" id="local-data"></div>
-            <div class="campo"><label for="local-nome">Nome do feriado</label><input id="local-nome" maxlength="80"></div>
-          </div>
-          <button type="button" class="link" id="local-adicionar">Adicionar feriado</button>
-          <ul id="local-lista"></ul>
         </details>
       </div>
 
@@ -175,6 +203,7 @@
     <div class="passo" data-passo="3">
       <h2>Quantas pessoas precisam estar trabalhando ao mesmo tempo?</h2>
       <p class="turnos-frase" id="a-turnos-frase"></p>
+      <p class="dica" id="a-turnos-nota" hidden></p>
       <div class="necessidade" id="a-nec"></div>
       <p class="dica">Conte quem precisa estar lá ao mesmo tempo. Ex.: 2 no caixa + 1 na reposição = 3.</p>
       <div class="passo__acoes">
@@ -430,7 +459,7 @@
 
 <footer class="rodape">
   <div class="wrap">
-    <p>Ferramenta de apoio ao planejamento. Não substitui contador, DP ou advogado. Regras revisadas em 25/11/2026: EC 141/2026, Decreto 13.173/2026, Portaria MTE 2.041/2026. A liminar do STF sobre 8h24 e a ação contra o decreto e a portaria ainda podem mudar essas regras.</p>
+    <p>Ferramenta de apoio ao planejamento. Não substitui contador, DP ou advogado. Regras revisadas em 07/12/2026: EC 141/2026, Decreto 13.173/2026 e Portarias MTE 2.041/2026 e 2.141/2026. A liminar do STF sobre 8h24 e as ações contra a emenda, o decreto e a portaria ainda podem mudar essas regras.</p>
     <p class="rodape__dados">Seus dados ficam só neste aparelho. <button type="button" class="link" id="limpar">Apagar meus dados</button></p>
   </div>
 </footer>

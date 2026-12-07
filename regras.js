@@ -140,6 +140,8 @@ window.REGRAS = {
                    dias: [1, 1, 1, 1, 1, 1, 0], pessoas: [2, 2, 2, 2, 2, 3, 0], horarios: { 5: ['09:00', '13:00'] } },
     mercado:     { nome: 'Mercado',     atividade: 'comercio', turnos: 2, abre: '07:00', fecha: '21:00', pausa: null,
                    dias: [1, 1, 1, 1, 1, 1, 1], pessoas: [3, 3, 3, 3, 3, 4, 4], horarios: { 6: ['07:00', '13:00'] } },
+    farmacia:    { nome: 'Farmácia',    atividade: 'comercio', turnos: 1, abre: '07:00', fecha: '22:00', pausa: null,
+                   dias: [1, 1, 1, 1, 1, 1, 1], pessoas: [2, 2, 2, 2, 2, 2, 1], horarios: { 6: ['08:00', '14:00'] } },
     padaria:     { nome: 'Padaria',     atividade: 'comercio', turnos: 2, abre: '06:00', fecha: '20:00', pausa: null,
                    dias: [1, 1, 1, 1, 1, 1, 1], pessoas: [3, 3, 3, 3, 3, 3, 3], horarios: { 6: ['06:00', '12:00'] } },
     restaurante: { nome: 'Restaurante', atividade: 'comercio', turnos: 1, abre: '11:00', fecha: '23:00', pausa: ['15:00', '18:00'],
