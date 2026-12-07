@@ -51,10 +51,14 @@
       : '<span class="btn btn--sec btn--espera" aria-disabled="true">Em breve</span>';
   });
 
-  // Suporte por e-mail
+  // Suporte: WhatsApp (se preenchido) ou e-mail
+  const zap = String(A.suporteWhatsapp || '').replace(/\D/g, '');
   const email = String(A.suporteEmail || '').trim();
   const sup = $('#suporte');
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (zap.length >= 12) {
+    const href = `https://wa.me/${zap}?text=${encodeURIComponent(A.mensagemSuporte)}`;
+    sup.innerHTML = `<a class="btn btn--pri btn--largo" href="${esc(href)}" target="_blank" rel="noopener">Falar com o suporte no WhatsApp</a>`;
+  } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     const href = `mailto:${email}?subject=${encodeURIComponent(A.assuntoSuporte)}&body=${encodeURIComponent(A.mensagemSuporte)}`;
     sup.innerHTML = `<a class="btn btn--pri btn--largo" href="${esc(href)}">Falar com o suporte por e-mail</a>
       <p class="suporte__email">${esc(email)}</p>`;

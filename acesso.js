@@ -10,11 +10,12 @@
 window.ACESSO = {
   produto: 'Mapa Fácil da Escala 5x2',
   atualizadoEm: '07/12/2026',
-  baseLegal: 'de acordo com a EC 141/2026, o Decreto 13.173/2026 e a Portaria MTE 2.041/2026',
+  baseLegal: 'de acordo com a EC 141/2026, o Decreto 13.173/2026 e as Portarias MTE 2.041/2026 e 2.141/2026',
 
+  suporteWhatsapp: '5579996056710',
   suporteEmail: 'planilhas@triux.com.br',
   assuntoSuporte: 'Ajuda com o Mapa Fácil da Escala 5x2',
-  mensagemSuporte: 'Olá! Comprei o Mapa Fácil da Escala 5x2 e preciso de ajuda.',
+  mensagemSuporte: 'Olá! Comprei o Mapa Fácil da Escala 5x2. Minha dúvida é: ',
 
   calculadora: 'https://mapafaciltriux.vercel.app/#inicio',
 
