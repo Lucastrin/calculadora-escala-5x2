@@ -1733,9 +1733,10 @@
       <div class="rolagem"><table class="grade-semana">
         <thead><tr><th scope="col">Pessoa</th>${DIAS.map((d, i) => `<th scope="col" class="${i === 6 ? 'dom' : ''}">${d}</th>`).join('')}</tr></thead>
         <tbody>${linhas}</tbody>
-        <tfoot class="so-tela"><tr><th scope="row">Trabalham</th>${cont.map((n, i) => { const pr = necessidadeDia(i); return `<td class="${n < pr ? 'curto' : ''}">${n}${pr ? ` de ${pr}` : ''}</td>`; }).join('')}</tr></tfoot>
+        <tfoot class="so-tela"><tr><th scope="row">Trabalham</th>${cont.map((n, i) => { const pr = necessidadeDia(i); return `<td class="${n < pr ? 'curto' : n > pr && pr ? 'sobra' : ''}">${n}${pr ? ` de ${pr}` : ''}</td>`; }).join('')}</tr></tfoot>
       </table></div>
       <p class="legenda">Horário mais comum · ${legendaTurnos}.</p>
+      ${cont.some((n, i) => n > necessidadeDia(i)) ? `<p class="dica dica--sobra">Em alguns dias trabalha mais gente do que você pediu (${cont.map((n, i) => (n > necessidadeDia(i) ? `${DIAS_NOME[i]}: ${n} de ${necessidadeDia(i)}` : null)).filter(Boolean).join(", ")}). Isso é normal: cada pessoa trabalha 5 dias e folga 2, e as folgas não caem sempre nos dias mais vazios.${estado.assist.dias[6].aberto && necessidadeDia(6) ? ` O que mais pesa é o domingo: como cada pessoa precisa folgar o domingo a cada ${estado.assist.mulheresDomingo !== false ? 2 : janelaDomingo()} semanas, para ter ${necessidadeDia(6)} no domingo a equipe precisa ser maior, e nos outros dias sobra gente.` : ''} Use a sobra para cobrir faltas, férias e os dias de mais movimento, ou peça menos gente no domingo no passo 3.</p>` : ''}
       <p class="base-rodizio">A escala da semana é a base. O rodízio do mês mostra quem folga em cada dia, girando o domingo.</p>`;
 
     // rodízio do mês (mural)
