@@ -150,7 +150,7 @@
     return {
       passo: 1,
       negocio: null,
-      abre: '08:00', fecha: '17:00', turnos: '1',
+      abre: '08:00', fecha: '17:00', turnos: '1', intermediario: false, mulheresDomingo: true,
       pausa: false, pausaIni: '15:00', pausaFim: '18:00', acordoIntervalo: false,
       atividade: 'comercio',
       dias: DIAS.map((_, i) => ({ aberto: i < 5, pessoas: '2' })),
@@ -438,6 +438,7 @@
     const fechaR = piso15(fecha);
     return [
       t('Manhã', abre, teto15(abre) + pres),
+      t('Intermediário', meio15(abre, fechaR, pres), meio15(abre, fechaR, pres) + pres),
       t('Tarde', fechaR - pres, fechaR),
       t('Integral', integral, teto15(integral) + pres)
     ];
@@ -604,7 +605,7 @@
   const definirAuto = (p, iso, trab) => gravar(estado.rodAuto, p, iso, trab, !baseFolga(p, iso));
   const definirEdicao = (p, iso, trab) => gravar(estado.rodEdicoes, p, iso, trab, trabalhaAuto(p, iso));
 
-  const janelaDomingo = () => R.descanso.domingoACadaSemanas[estado.atividade] || R.descanso.domingoACadaSemanas.outras;
+  const janelaDomingo = () => (estado.assist && estado.assist.mulheresDomingo !== false ? R.descanso.domingoMulheresSemanas : R.descanso.domingoACadaSemanas[estado.atividade] || R.descanso.domingoACadaSemanas.outras);
 
   function maiorSequencia(p, de, ate) {
     let maior = 0, atual = 0;
@@ -652,7 +653,7 @@
     if (maior > R.descanso.maxDiasSeguidos) problemas.push(`${maior} dias seguidos de trabalho (${trecho()}). O máximo é ${R.descanso.maxDiasSeguidos}.`);
     else if (maior === R.descanso.maxDiasSeguidos) problemas.push(`${maior} dias seguidos de trabalho (${trecho()}). Só vale com regime de compensação previsto na convenção.`);
     else oks.push(`No máximo ${plural(maior, 'dia seguido', 'dias seguidos')} de trabalho.`);
-    if (semDomingo) problemas.push(`Trabalha ${janela} domingos seguidos (dias ${semDomingo.map((d) => d.dia).join(', ')}). ${estado.atividade === 'comercio' ? 'No comércio' : 'Nesta atividade'}, a folga tem que cair no domingo pelo menos 1 vez a cada ${janela} semanas.`);
+    if (semDomingo) problemas.push(`Trabalha ${janela} domingos seguidos (dias ${semDomingo.map((d) => d.dia).join(', ')}). ${janela === R.descanso.domingoMulheresSemanas ? 'Com mulheres na equipe (CLT, art. 386)' : estado.atividade === 'comercio' ? 'No comércio' : 'Nesta atividade'}, a folga tem que cair no domingo pelo menos 1 vez a cada ${janela} semanas.`);
     else if (doms.length) oks.push(`${domFolga} de ${doms.length} domingos de folga.`);    return { dias, folgas, minimo, maior, problemas, oks };
   }
 
@@ -782,6 +783,9 @@
      GERADOR AUTOMÁTICO DE ESCALA E RODÍZIO
      ========================================================= */
 
+  // Começo de um turno de 'pres' minutos centrado entre a abertura e o fechamento (múltiplo de 15).
+  const meio15 = (abre, fecha, pres) => Math.max(abre, Math.round((abre + (fecha - abre - pres) / 2) / 15) * 15);
+
   // Horário de cada turno do negócio, dentro do limite diário da fase.
   const intPara = (pres) => {
     for (const i of [0, 15, 60]) { const t = pres - i; if (t > 0 && i >= intervaloMinimo(t, false)) return i; }
@@ -823,6 +827,7 @@
   function estruturaDoNegocio(neg, fase) {
     const pausa = intervaloDaPausa(neg, fase);
     if (pausa) return pausa.int > R.intervaloMaximoSemAcordoMin && !neg.acordoIntervalo ? { tipo: 'dois', nomes: ['Almoço', 'Jantar'] } : { tipo: 'um' };
+    if (neg.intermediario) return { tipo: 'tres', nomes: ['Manhã', 'Intermediário', 'Tarde'] };
     if (Number(neg.turnos) === 2) return { tipo: 'dois', nomes: ['Manhã', 'Tarde'] };
     return { tipo: 'um' };
   }
@@ -834,6 +839,17 @@
     let fecha = paraMin(neg.fecha) ?? 1020;
     if (fecha <= abre) fecha += 1440;
     const span = fecha - abre;
+    if (est.tipo === 'tres') {
+      // Três turnos: Manhã abre, Tarde fecha e o Intermediário fica no meio, cobrindo o pico e os almoços.
+      const pres = Math.min(span, lim + 60);
+      const int = intPara(pres);
+      const meio = meio15(abre, fecha, pres);
+      return [
+        montarTurno(est.nomes[0], abre, abre + pres, int, lim, 'terco'),
+        montarTurno(est.nomes[1], meio, meio + pres, int, lim, 'terco'),
+        montarTurno(est.nomes[2], fecha - pres, fecha, int, lim, 'terco')
+      ];
+    }
     if (est.tipo === 'dois') {
       // Dois turnos cheios que se sobrepõem: o primeiro começa na abertura, o segundo termina no fechamento.
       const pres = Math.min(span, lim + 60);
@@ -885,7 +901,8 @@
     return { base, porDia };
   }
   // Com dois turnos sobrepostos, a necessidade do dia é dividida: o turno que abre fica com a metade arredondada para cima.
-  const necessidadeDoTurno = (n, turno) => (!turno || turno.divisao !== 'metade' ? n : ['Manhã', 'Almoço'].includes(turno.nome) ? Math.ceil(n / 2) : Math.floor(n / 2));
+  const divideTres = (n, nome) => { const b = Math.floor(n / 3), r = n % 3; return b + ((nome === 'Manhã' && r >= 1) || (nome === 'Tarde' && r >= 2) ? 1 : 0); };
+  const necessidadeDoTurno = (n, turno) => (!turno ? n : turno.divisao === 'terco' ? divideTres(n, turno.nome) : turno.divisao !== 'metade' ? n : ['Manhã', 'Almoço'].includes(turno.nome) ? Math.ceil(n / 2) : Math.floor(n / 2));
 
   const combinacoes = (arr, k) => (k <= 0 ? [[]] : arr.flatMap((x, i) => combinacoes(arr.slice(i + 1), k - 1).map((c) => [x, ...c])));
   const mascara = (dias) => { const m = Array(7).fill(false); dias.forEach((d) => { m[d] = true; }); return m; };
@@ -975,6 +992,23 @@
     if (turnos.length === 1) {
       const r = gerarCiclo(n, need, aberto, P);
       return { turnos, porDia, grupos: [{ turno: turnos[0], indice: 0, ciclos: r.ciclos, falta: r.falta, need }] };
+    }
+    if (turnos.length === 3) {
+      const needs = turnos.map((t, j) => (necT ? necT[j].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, t))));
+      const tot = needs.map((nd) => nd.reduce((s, x) => s + x, 0));
+      const totAll = Math.max(1, tot[0] + tot[1] + tot[2]);
+      const ciclo = (k, nd) => (k > 0 ? gerarCiclo(k, nd, aberto, P) : { ciclos: [], falta: Array.from({ length: P }, () => nd.slice()) });
+      let best = null;
+      for (let k1 = 0; k1 <= n; k1++) for (let k2 = 0; k1 + k2 <= n; k2++) {
+        const ks = [k1, k2, n - k1 - k2];
+        const rs = ks.map((k, j) => ciclo(k, needs[j]));
+        const falta = rs.reduce((s, r) => s + somaFalta(r.falta), 0);
+        const desvio = ks.reduce((s, k, j) => s + Math.abs(k - (n * tot[j]) / totAll), 0);
+        if (!best || falta < best.falta || (falta === best.falta && desvio < best.desvio)) {
+          best = { falta, desvio, grupos: rs.map((r, j) => ({ turno: turnos[j], indice: j, ciclos: r.ciclos, falta: r.falta, need: needs[j] })) };
+        }
+      }
+      return { turnos, porDia, grupos: best.grupos };
     }
     const needM = necT ? necT[0].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[0]));
     const needT = necT ? necT[1].map((x, d) => (aberto[d] ? x : 0)) : need.map((x) => necessidadeDoTurno(x, turnos[1]));
@@ -1090,7 +1124,7 @@
     const a = estado.assist;
     const fase = faseAtual();
     const neg = negocioDoAssist(a, fase);
-    const P = a.dias[6].aberto ? (R.descanso.domingoACadaSemanas[a.atividade] || R.descanso.domingoACadaSemanas.outras) : 1;
+    const P = a.dias[6].aberto ? (a.mulheresDomingo !== false ? R.descanso.domingoMulheresSemanas : R.descanso.domingoACadaSemanas[a.atividade] || R.descanso.domingoACadaSemanas.outras) : 1;
     const r = gerarNegocio(neg, n, fase, P);
     const inicio = segundaDe(isoDe(a.ano, a.mes, 1));
     const pessoas = [];
@@ -1174,7 +1208,7 @@
   /* Falta em linguagem de dono: por dia e turno, "Segunda à tarde: precisa de 1, tem 0".
      Quando falta só em parte das semanas (por causa do rodízio de domingos), diz "em algumas semanas". */
   const DIAS_TITULO = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
-  const TURNO_FRASE = { 'Manhã': 'de manhã', 'Tarde': 'à tarde', 'Almoço': 'no almoço', 'Jantar': 'no jantar' };
+  const TURNO_FRASE = { 'Manhã': 'de manhã', 'Intermediário': 'no intermediário', 'Tarde': 'à tarde', 'Almoço': 'no almoço', 'Jantar': 'no jantar' };
   function anotarFalta(mapa, ds, g, precisa, tem) {
     const k = `${ds}|${g || ''}`;
     const e = mapa.get(k) || { ds, g, precisa, tem: Infinity, curtas: 0, total: 0 };
@@ -1239,6 +1273,7 @@
     if (v != null && v !== '') return Math.max(0, Math.round(valor(v) || 0));
     const total = Math.max(0, Math.round(valor(d.pessoas) || 0));
     if (nomes.length < 2) return total;
+    if (nomes.length === 3) return divideTres(total, nome);
     return nome === nomes[0] ? Math.ceil(total / 2) : Math.floor(total / 2);
   }
 
@@ -1379,8 +1414,10 @@
     const turnos = turnosDoNegocio(neg, fase);
     const quem = NOME_NEGOCIO[a.negocio] || NOME_NEGOCIO.outro;
     const lista2 = turnos.map((t) => `${t.nome} (${horarioDoTurno(t)})`);
-    const base = `${quem} até ${horas(neg.spanMaior)} por dia. Cada pessoa trabalha no máximo ${horas(fase.limiteDiaMin)} por dia nesta regra.`;
-    $('#a-turnos-frase').textContent = turnos.length > 1
+    const base = `${quem} até ${horas(neg.spanMaior)} por dia. Cada pessoa trabalha no máximo ${horas(fase.limiteDiaMin)} por dia nesta regra.${fase.notaLimite ? ' ' + fase.notaLimite : ''}`;
+    $('#a-turnos-frase').textContent = turnos.length === 3
+      ? `${base} Você escolheu 3 turnos: ${lista2[0]}, ${lista2[1]} e ${lista2[2]}.`
+      : turnos.length > 1
       ? `${base} Por isso a escala tem 2 turnos: ${lista2[0]} e ${lista2[1]}.`
       : `${base} Cada pessoa cobre o dia inteiro (${horarioDoTurno(turnos[0])}).`;
     const cols = turnos.length > 1 ? turnos.map((t) => t.nome) : ['Pessoas'];
@@ -1410,7 +1447,7 @@
   // Roda o gerador de verdade para n = 1..10 e fica com o menor n sem falta no mês escolhido. Não grava nada.
   let minimoCache = null;
   let atualCache = null;
-  const chaveNegocio = (a) => JSON.stringify([a.dias, a.abre, a.fecha, a.pausa, a.pausaIni, a.pausaFim, a.acordoIntervalo, a.atividade, a.mes, a.ano, dataRef()]);
+  const chaveNegocio = (a) => JSON.stringify([a.dias, a.abre, a.fecha, a.pausa, a.pausaIni, a.pausaFim, a.acordoIntervalo, a.atividade, a.intermediario, a.mulheresDomingo, a.mes, a.ano, dataRef()]);
   // Gera com n pessoas sem gravar nada e devolve a falta do mês (e as horas de cada pessoa-dia que falta).
   function simular(n) {
     const foto = JSON.stringify(estado);
@@ -1445,7 +1482,7 @@
     return res;
   }
 
-  const TURNO_DE = { 'Manhã': 'de manhã', 'Tarde': 'à tarde', 'Almoço': 'no almoço', 'Jantar': 'no jantar' };
+  const TURNO_DE = { 'Manhã': 'de manhã', 'Intermediário': 'no intermediário', 'Tarde': 'à tarde', 'Almoço': 'no almoço', 'Jantar': 'no jantar' };
   function desenharEquipeAssist() {
     if (estado.aba !== 'inicio') return;
     const a = estado.assist;
@@ -1839,7 +1876,8 @@
     const fatorEnc = 1 + enc / 100;
     const encTxt = enc ? ` + ${numCurto(enc)}% de encargos` : '';
 
-    const custoHora = hMes * horaRef * fatorEnc;
+    // Horista recebe também os 2 repousos: 1/6 das horas (cerca de 16,7%).
+    const custoHora = hMes * horaRef * (1 + R.salario.repousoHorista) * fatorEnc;
     // Meio período: quantas pessoas são precisas para cobrir o buraco inteiro (cada uma até 30h por semana).
     const limMeio = R.equipe.meioPeriodoMaxHorasSemana * 60;
     const pessoasMeio = Math.max(1, Math.ceil(minSemana / limMeio));
@@ -1873,7 +1911,7 @@
         <div class="opcao${melhor.id === 'hora' && outro ? ' opcao--melhor' : ''}">
           <h3>Contratar reforço por hora <span>(alguém por hora, só nos dias que faltam)</span></h3>
           <p class="opcao__valor">${R$(custoHora)}<span> por mês</span></p>
-          <p class="opcao__conta">${horas(minMes)} × ${R$(horaRef)}${encTxt}</p>
+          <p class="opcao__conta">${horas(minMes)} × ${R$(horaRef)} + repousos (1/6)${encTxt}</p>
           ${selo('hora')}
         </div>
         <div class="opcao${melhor.id === 'meio' ? ' opcao--melhor' : ''}">
@@ -1980,6 +2018,7 @@
   });
 
   function iniciar() {
+    if (estado.assist && estado.assist.mulheresDomingo == null) estado.assist.mulheresDomingo = true;
     if (!location.hash.startsWith('#ver=')) atualizarCalendario();
     preencherSelectsMes();
     preencherCampos();

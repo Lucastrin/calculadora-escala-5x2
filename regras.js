@@ -1,7 +1,7 @@
 /*
   REGRAS DA CALCULADORA — o único arquivo que você precisa mudar se a lei mudar.
 
-  Revisado em 25/11/2026.
+  Revisado em 07/12/2026.
   Fontes: EC 141/2026, Decreto 13.173/2026, Portaria MTE 2.041/2026 e CLT.
 
   Como editar:
@@ -11,8 +11,8 @@
   - Textos entre aspas aparecem na tela do jeito que estão escritos.
 */
 window.REGRAS = {
-  revisadoEm: '25/11/2026',
-  fontes: 'EC 141/2026, Decreto 13.173/2026, Portaria MTE 2.041/2026',
+  revisadoEm: '07/12/2026',
+  fontes: 'EC 141/2026, Decreto 13.173/2026, Portarias MTE 2.041/2026 e 2.141/2026',
 
   /* Fases da redução da jornada. A ferramenta escolhe a fase pela data informada.
      inicio: null = desde sempre; fim: null = sem data para acabar. */
@@ -35,9 +35,10 @@ window.REGRAS = {
       horasSemana: 42,
       divisor: 210,
       repousosSemana: 2,
-      // Até 8h24 por dia em 5 dias vale mesmo sem convenção (liminar do STF, ainda sujeita a julgamento).
+      // Até 8h24 por dia em 5 dias, se a categoria não tiver acordo ou convenção fechado até 15/12/2026 (liminar do STF, ainda sujeita a julgamento).
       limiteDiaMin: 504,
-      alertaDia: 'passou de 8h24 no dia. Jornada desigual exige convenção ou acordo coletivo.'
+      alertaDia: 'passou de 8h24 no dia. Jornada desigual exige convenção ou acordo coletivo.',
+      notaLimite: '8h24 por dia só vale se a sua categoria não tiver acordo ou convenção fechado até 15/12/2026 (decisão provisória do STF). Na dúvida, use até 8h.'
     },
     {
       id: '40h',
@@ -71,7 +72,9 @@ window.REGRAS = {
     domingoACadaSemanas: {
       comercio: 3,
       outras: 4
-    }
+    },
+    // Mulheres: folga no domingo a cada 2 semanas (CLT, art. 386). Usado quando a equipe tem mulheres no domingo.
+    domingoMulheresSemanas: 2
   },
 
   salario: {
