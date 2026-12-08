@@ -127,6 +127,21 @@
     for (const iso of diasDoMes(ano, mes)) soma += faseDoRodizio(iso).repousosSemana;
     return Math.ceil(soma / 7);
   }
+  // Folgas contadas por semana (segunda a domingo), como a lei manda: 2 repousos em cada semana.
+  // A semana que cruza o mês conta também os dias do mês vizinho.
+  function semanasDoMes(ano, mes) {
+    const isos = diasDoMes(ano, mes);
+    const out = [];
+    for (let seg = segundaDe(isos[0]); seg <= isos[isos.length - 1]; seg = addDias(seg, 7)) out.push(seg);
+    return out;
+  }
+  function semanasCurtas(p, ano, mes) {
+    return semanasDoMes(ano, mes).map((seg) => {
+      let folgas = 0;
+      for (let i = 0; i < 7; i++) if (!trabalhaEm(p, addDias(seg, i))) folgas++;
+      return { seg, folgas, precisa: faseDoRodizio(addDias(seg, 6)).repousosSemana };
+    }).filter((w) => w.folgas < w.precisa);
+  }
   function fasesDoMes(ano, mes) {
     const vistas = [];
     for (const iso of diasDoMes(ano, mes)) {
@@ -659,8 +674,9 @@
 
     const problemas = [];
     const oks = [];
-    if (folgas >= minimo) oks.push(`${plural(folgas, 'folga', 'folgas')} no mês. O mínimo é ${minimo}.`);
-    else problemas.push(`Só ${plural(folgas, 'folga', 'folgas')} no mês. O mínimo é ${minimo}: ${minimo - folgas === 1 ? 'falta 1' : `faltam ${minimo - folgas}`}.`);
+    const curtas = semanasCurtas(p, ano, mes);
+    if (!curtas.length) oks.push(`${plural(folgas, 'folga', 'folgas')} no mês, com as folgas da semana em todas as semanas.`);
+    else curtas.forEach((w) => problemas.push(`Semana de ${diaMesBR(w.seg)} a ${diaMesBR(addDias(w.seg, 6))}: só ${plural(w.folgas, 'folga', 'folgas')}. O mínimo é ${w.precisa} por semana.`));
     if (maior > R.descanso.maxDiasSeguidos) problemas.push(`${maior} dias seguidos de trabalho (${trecho()}). O máximo é ${R.descanso.maxDiasSeguidos}.`);
     else if (maior === R.descanso.maxDiasSeguidos) problemas.push(`${maior} dias seguidos de trabalho (${trecho()}). Só vale com regime de compensação previsto na convenção.`);
     else oks.push(`No máximo ${plural(maior, 'dia seguido', 'dias seguidos')} de trabalho.`);
@@ -687,7 +703,7 @@
     const regras = fases.length > 1
       ? `Este mês junta duas fases (${fases.map((f) => `${f.fase.horasSemana}h de ${diaMesBR(f.de)} a ${diaMesBR(f.ate)}`).join(' e ')}), então o mínimo de folgas é proporcional:`
       : `Na jornada de ${fases[0].fase.horasSemana}h,`;
-    return `<p><strong>${maiuscula(mesNome(mes, ano))}</strong> tem ${nDias} dias. ${regras} cada pessoa precisa de pelo menos <strong>${minimo} folgas</strong> no mês e de uma folga no domingo a cada ${janela} semanas${estado.atividade === 'comercio' ? ' (comércio)' : ''}.</p>`;
+    return `<p><strong>${maiuscula(mesNome(mes, ano))}</strong> tem ${nDias} dias. ${regras} cada pessoa precisa de <strong>${fases.map((f) => `${f.fase.repousosSemana} ${f.fase.repousosSemana > 1 ? 'folgas' : 'folga'} por semana`).join(', depois ')}</strong> (contando de segunda a domingo) e de uma folga no domingo a cada ${janela} semanas${estado.atividade === 'comercio' ? ' (comércio)' : ''}.</p>`;
   }
 
   // Mês em que a regra muda (dezembro/2026, dezembro/2027): aviso acima do rodízio.
@@ -913,7 +929,12 @@
     const est = estruturaDoNegocio(neg, fase);
     const base = turnosDoNegocio(neg, fase, est);
     const lim = fase.limiteDiaMin;
-    const porDia = neg.dias.map((d, i) => (d.aberto ? turnosDoNegocio({ ...neg, ...horarioDia(neg, i) }, fase, est) : null));
+    // Dia curto (ex.: domingo 7h–12h): se dois turnos ficam iguais, o dia só precisa do primeiro.
+    const porDia = neg.dias.map((d, i) => {
+      if (!d.aberto) return null;
+      const ts = turnosDoNegocio({ ...neg, ...horarioDia(neg, i) }, fase, est);
+      return ts.map((t, j) => (!t.vazio && ts.slice(0, j).some((u) => !u.vazio && u.ent === t.ent && u.sai === t.sai) ? { ...t, vazio: true } : t));
+    });
     for (let passada = 0; passada < 2; passada++) {
       for (let j = 0; j < base.length; j++) {
         for (let d = 0; d < 7; d++) {
@@ -935,7 +956,7 @@
   }
   // Com dois turnos sobrepostos, a necessidade do dia é dividida: o turno que abre fica com a metade arredondada para cima.
   const divideTres = (n, nome) => { if (n <= 0) return 0; if (n < 3) return 1; const b = Math.floor(n / 3), r = n % 3; return b + ((nome === 'Manhã' && r >= 1) || (nome === 'Tarde' && r >= 2) ? 1 : 0); };
-  const necessidadeDoTurno = (n, turno) => (!turno ? n : turno.divisao === 'terco' ? divideTres(n, turno.nome) : turno.divisao !== 'metade' ? n : ['Manhã', 'Almoço'].includes(turno.nome) ? Math.ceil(n / 2) : Math.floor(n / 2));
+  const necessidadeDoTurno = (n, turno) => (!turno ? n : turno.divisao === 'terco' ? divideTres(n, turno.nome) : turno.divisao !== 'metade' ? n : n === 1 ? 1 : ['Manhã', 'Almoço'].includes(turno.nome) ? Math.ceil(n / 2) : Math.floor(n / 2));
 
   const combinacoes = (arr, k) => (k <= 0 ? [[]] : arr.flatMap((x, i) => combinacoes(arr.slice(i + 1), k - 1).map((c) => [x, ...c])));
   const mascara = (dias) => { const m = Array(7).fill(false); dias.forEach((d) => { m[d] = true; }); return m; };
@@ -1100,34 +1121,21 @@
 
     for (const p of estado.pessoas) {
       if (!p.ciclo) continue;
-      let folgas = folgasNoMes(p, ano, mes);
-      for (let guarda = 0; folgas < minimo && guarda < 12; guarda++) {
+      for (let guarda = 0; guarda < 12; guarda++) {
+        const curta = semanasCurtas(p, ano, mes)[0];
+        if (!curta) break;
+        // Dá a folga que falta num dia de trabalho dessa semana, dentro do mês, onde mais sobra gente.
         let melhor = null;
-        for (const b of bordas) {
-          const minOutro = minimoFolgasMes(...b.outro);
-          for (const f of b.fora) {
-            if (trabalhaEm(p, f) || dsDe(f) === 6 || !aberto(f)) continue;
-            for (const t of b.dentro) {
-              if (!trabalhaEm(p, t) || !aberto(t)) continue;
-              definirAuto(p, f, true); definirAuto(p, t, false);
-              const ok = maiorSequencia(p, addDias(first, -14), addDias(last, 14)) <= LIM && folgasNoMes(p, ...b.outro) >= minOutro;
-              const nota = sobra(t, p) + 0.5;
-              definirAuto(p, f, false); definirAuto(p, t, true);
-              if (ok && (!melhor || nota > melhor.nota)) melhor = { nota, f, t };
-            }
-          }
-        }
-        for (const t of isos) {
-          if (!trabalhaEm(p, t) || !aberto(t)) continue;
+        for (let i = 0; i < 7; i++) {
+          const t = addDias(curta.seg, i);
+          if (t < first || t > last || !trabalhaEm(p, t) || !aberto(t)) continue;
           definirAuto(p, t, false);
-          const nota = sobra(t, p);
+          const nota = sobra(t, p) + (dsDe(t) === 6 ? 0.25 : 0);
           definirAuto(p, t, true);
           if (!melhor || nota > melhor.nota) melhor = { nota, t };
         }
         if (!melhor) break;
-        if (melhor.f) definirAuto(p, melhor.f, true);
         definirAuto(p, melhor.t, false);
-        folgas = folgasNoMes(p, ano, mes);
       }
     }
     estado.rodReparado[chaveMes(ano, mes)] = true;
@@ -1299,7 +1307,8 @@
     const nomes = turnosDoNegocio(neg, fase).map((t) => t.nome);
     neg.nomesTurnos = nomes;
     neg.turnosSeparados = estruturaDoNegocio(neg, fase).tipo === 'blocos';
-    neg.necPorTurno = nomes.map((nome) => a.dias.map((d, i) => (d.aberto ? necessidadeAssist(a, i, nome, nomes, neg.turnosSeparados) : 0)));
+    const sem = turnosDaSemana(neg, fase);
+    neg.necPorTurno = nomes.map((nome, j) => a.dias.map((d, i) => (d.aberto && !(sem.porDia[i] && sem.porDia[i][j] && sem.porDia[i][j].vazio) ? necessidadeAssist(a, i, nome, nomes, neg.turnosSeparados) : 0)));
     return neg;
   }
   // Pessoas ao mesmo tempo num turno de um dia: o que o dono escreveu ou, sem isso, o total do modelo dividido entre os turnos.
@@ -1310,7 +1319,7 @@
     const total = Math.max(0, Math.round(valor(d.pessoas) || 0));
     if (nomes.length < 2 || separados) return total;
     if (nomes.length === 3) return divideTres(total, nome);
-    return nome === nomes[0] ? Math.ceil(total / 2) : Math.floor(total / 2);
+    return total <= 0 ? 0 : total === 1 ? 1 : nome === nomes[0] ? Math.ceil(total / 2) : Math.floor(total / 2);
   }
 
   function aoMudarAssist(el, tipo) {
@@ -1474,6 +1483,7 @@
     const fase = faseAtual();
     const neg = negocioDoAssist(a, fase);
     const turnos = turnosDoNegocio(neg, fase);
+    const semana = turnosDaSemana(neg, fase);
     const quem = NOME_NEGOCIO[a.negocio] || NOME_NEGOCIO.outro;
     const lista2 = turnos.map((t) => `${t.nome} (${horarioDoTurno(t)})`);
     const base = `${quem} até ${horas(neg.spanMaior)} por dia. Cada pessoa trabalha no máximo ${horas(fase.limiteDiaMin)} por dia nesta regra.`;
@@ -1497,7 +1507,9 @@
         const h = horarioDia(a, i);
         return `<div class="nec-linha" data-i="${i}">
           <span class="nec-dia"><strong>${DIAS[i]}</strong> ${h.abre}–${h.fecha}</span>
-          ${neg.nomesTurnos.map((nome, j) => `<label><span class="nec-rot">${cols[j]}</span><input data-nec="${esc(nome)}" inputmode="numeric" value="${necessidadeAssist(a, i, nome, neg.nomesTurnos, neg.turnosSeparados)}" aria-label="${DIAS_NOME[i]}, ${turnos.length > 1 ? cols[j].toLowerCase() : 'pessoas ao mesmo tempo'}"></label>`).join('')}
+          ${neg.nomesTurnos.map((nome, j) => (semana.porDia[i] && semana.porDia[i][j] && semana.porDia[i][j].vazio
+            ? `<span class="nec-vazio" title="Neste dia o horário cabe no primeiro turno">—</span>`
+            : `<label><span class="nec-rot">${cols[j]}</span><input data-nec="${esc(nome)}" inputmode="numeric" value="${necessidadeAssist(a, i, nome, neg.nomesTurnos, neg.turnosSeparados)}" aria-label="${DIAS_NOME[i]}, ${turnos.length > 1 ? cols[j].toLowerCase() : 'pessoas ao mesmo tempo'}"></label>`)).join('')}
         </div>`;
       }).join('')}`;
     $('#a-nec').style.setProperty('--cols', String(cols.length));
@@ -1564,7 +1576,7 @@
       $('#a-minimo').innerHTML = `<p class="minimo__frase">Com até ${R.maxPessoasNaEscala} pessoas não fecha; reduza o horário ou as pessoas por turno.</p>`;
     } else {
       const divisao = res.porTurno.length > 1 ? `: ${lista(res.porTurno.map((t) => `${t.n} ${TURNO_DE[t.nome] || t.nome.toLowerCase()}`))}` : '';
-      $('#a-minimo').innerHTML = `<p class="minimo__frase">Para cobrir seu horário com ${folgas}${domingo}, você precisa de <strong>${plur(res.minimo)}</strong>${divisao}.</p>`;
+      $('#a-minimo').innerHTML = `<p class="minimo__frase">Para cobrir seu horário com ${folgas}${domingo}, você precisa de <strong>${plur(res.minimo)}</strong>${divisao}.</p>${res.porTurno.length > 1 ? '<p class="dica">Nesta conta cada pessoa fica sempre no mesmo turno, o que facilita a rotina. Se a equipe revezar entre os turnos, pode fechar com um pouco menos de gente: ajuste à mão na Escala da semana.</p>' : ''}`;
     }
 
     // resposta para quem já tem uma equipe

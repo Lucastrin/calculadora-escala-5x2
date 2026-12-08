@@ -717,3 +717,4 @@ a.btn--pri { color: var(--creme); }
 .conta-passos small { display: block; color: var(--marinho-2); font-size: 14px; margin-top: 2px; }
 .mural .sobra, td.sobra { background: var(--limao-claro); }
 .dica--sobra { background: var(--limao-claro); border-radius: var(--r-sm); padding: var(--s-2) var(--s-3); }
+.nec-vazio { text-align: center; font-weight: 800; color: var(--marinho-2); }
